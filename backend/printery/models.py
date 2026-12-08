@@ -103,8 +103,10 @@ class ExamSeries(Cancellable):
         BOT = "BOT", "Beginning of Term"
         MOT = "MOT", "Mid of Term"
         EOT = "EOT", "End of Term"
+        OTHER = "OTH", "Other exam"  # mocks, weekly tests, revision papers during the term, often for P.6 and P.7
 
     kind = models.CharField(max_length=3, choices=Kind.choices)
+    name = models.CharField(max_length=80, blank=True, help_text="For other exams: its name, e.g. Mock 1, Weekly test 3")
     term = models.PositiveSmallIntegerField(choices=[(1, "Term 1"), (2, "Term 2"), (3, "Term 3")])
     year = models.PositiveSmallIntegerField()
     lower_price = models.PositiveIntegerField(help_text="Price per copy for Baby class to P.3 (UGX)")
@@ -123,6 +125,8 @@ class ExamSeries(Cancellable):
 
     @property
     def title(self):
+        if self.kind == self.Kind.OTHER:
+            return f"{self.name or 'Other exam'} Term {self.term} {self.year}"
         return f"{self.kind} Term {self.term} {self.year}"
 
     def price_for(self, level):
@@ -644,7 +648,9 @@ class BranchSettings(models.Model):
     mot_upper = models.PositiveIntegerField(null=True, blank=True)
     eot_lower = models.PositiveIntegerField(null=True, blank=True)
     eot_upper = models.PositiveIntegerField(null=True, blank=True)
-    other_price = models.PositiveIntegerField(null=True, blank=True, help_text="Any other exam (mocks and so on)")
+    oth_lower = models.PositiveIntegerField(null=True, blank=True, help_text="Other exams by class (mocks, tests), Baby class to P.3")
+    oth_upper = models.PositiveIntegerField(null=True, blank=True, help_text="Other exams by class, P.4 to P.7")
+    other_price = models.PositiveIntegerField(null=True, blank=True, help_text="Any exam not for a class (e.g. secondary mocks)")
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(USER, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     history = HistoricalRecords()

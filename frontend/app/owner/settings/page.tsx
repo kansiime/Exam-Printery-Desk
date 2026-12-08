@@ -11,7 +11,8 @@ type Prices = { bot_lower: number | null; bot_upper: number | null; mot_lower: n
   eot_lower: number | null; eot_upper: number | null; other_price: number | null };
 type Row = Prices & { branch: number | null; branch_name: string; updated_at: string; updated_by: string; missing: string[] };
 
-const KINDS: [string, string][] = [["bot", "Beginning of Term (BOT)"], ["mot", "Mid of Term (MOT)"], ["eot", "End of Term (EOT)"]];
+const KINDS: [string, string][] = [["bot", "Beginning of Term (BOT)"], ["mot", "Mid of Term (MOT)"], ["eot", "End of Term (EOT)"],
+  ["oth", "Other exams by class (mocks, tests)"]];
 
 export default function SettingsPage() {
   return <Shell allow={["owner"]}>{(me) => <Settings me={me} />}</Shell>;
@@ -55,7 +56,7 @@ function PriceCard({ r, showBranch, onSaved }: { r: Row; showBranch: boolean; on
             </tr>
           ))}</tbody>
         </table></div>
-        <div className="grid3">{input("other_price", "Any other exam, e.g. mocks (UGX)")}</div>
+        <div className="grid3">{input("other_price", "Exams not for a class, e.g. S.4 mocks (UGX)")}</div>
         <div><button disabled={busy}>Save prices</button></div>
         <p className="mini" style={{ margin: 0 }}>
           New orders use these prices. A term exam already running keeps its own prices; change one on <Link href="/owner/series">Term exams</Link> → Prices.

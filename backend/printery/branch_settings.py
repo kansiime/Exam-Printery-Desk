@@ -1,7 +1,7 @@
 """Settings: prices per copy for each branch, so orders only say how many copies to print.
 
-Each branch has its own prices: BOT, MOT and EOT for Baby class to P.3 and for P.4 to P.7, and one price for any
-other exam. The branch manager sets their branch's; the super admin sets any branch's (every branch shows when they
+Each branch has its own prices: BOT, MOT, EOT and other exams by class (mocks, tests during the term) for Baby class
+to P.3 and for P.4 to P.7, and one price for any exam that isn't for a class. The branch manager sets their branch's; the super admin sets any branch's (every branch shows when they
 look at all branches). New orders take these prices. A term exam that is already running keeps its own prices,
 which can still be changed for that exam alone on the Term exams screen. Every change is kept in Change history.
 """
@@ -15,7 +15,7 @@ from .branching import ALL, scope
 from .models import BranchSettings
 from .permissions import is_admin, is_boss
 
-FIELDS = ["bot_lower", "bot_upper", "mot_lower", "mot_upper", "eot_lower", "eot_upper", "other_price"]
+FIELDS = ["bot_lower", "bot_upper", "mot_lower", "mot_upper", "eot_lower", "eot_upper", "oth_lower", "oth_upper", "other_price"]
 MAX_PRICE = 1_000_000
 
 

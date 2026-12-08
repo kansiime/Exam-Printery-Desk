@@ -125,7 +125,7 @@ class OrderSerializer(serializers.Serializer):
 class SeriesSerializer(serializers.ModelSerializer):
     class Meta:
         model = ExamSeries
-        fields = ["id", "kind", "term", "year", "lower_price", "upper_price", "exam_date", "note"]
+        fields = ["id", "kind", "name", "term", "year", "lower_price", "upper_price", "exam_date", "note"]
         # Prices come from Settings when the order doesn't give them.
         extra_kwargs = {"lower_price": {"required": False}, "upper_price": {"required": False}}
 
@@ -136,18 +136,28 @@ class SeriesSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         kind, term, year = (data.get(k, getattr(self.instance, k, None)) for k in ("kind", "term", "year"))
-        dupes = ExamSeries.objects.filter(kind=kind, term=term, year=year)
+        name = " ".join(str(data.get("name", getattr(self.instance, "name", "")) or "").split())
+        if kind == ExamSeries.Kind.OTHER:
+            if len(name) < 2:
+                raise serializers.ValidationError({"name": "Give the exam a name, e.g. Mock 1 or Weekly test 3."})
+            data["name"] = name
+            dupes = ExamSeries.objects.filter(kind=kind, term=term, year=year, name__iexact=name)
+        else:
+            data["name"] = ""
+            dupes = ExamSeries.objects.filter(kind=kind, term=term, year=year)
         if self.instance:
             dupes = dupes.exclude(pk=self.instance.pk)
         if dupes.exists():
-            raise serializers.ValidationError(f"{kind} Term {term} {year} already exists. Add an extra order to it instead.")
+            label = f"{name} Term {term} {year}" if kind == ExamSeries.Kind.OTHER else f"{kind} Term {term} {year}"
+            raise serializers.ValidationError(f"{label} already exists. Add an extra order to it instead.")
         if self.instance is None:
             from .branch_settings import term_prices
             lower, upper = term_prices(kind)
             data.setdefault("lower_price", lower)
             data.setdefault("upper_price", upper)
             if data["lower_price"] is None or data["upper_price"] is None:
-                raise serializers.ValidationError(f"Set the {kind} prices per copy in Settings first.")
+                what = "other exam" if kind == ExamSeries.Kind.OTHER else kind
+                raise serializers.ValidationError(f"Set the {what} prices per copy in Settings first.")
         return data
 
 
@@ -427,7 +437,7 @@ def compare_workbook(all_figs):
     for f in all_figs:
         for c in f.by_class():
             by_kind[f"{f.s.kind} {f.s.year}"][c["level"]] += c["printed"]
-    b.sheet("BOT-MOT-EOT by year", head, [[k] + [v.get(x, 0) for x in LEVELS] + [sum(v.values())] for k, v in sorted(by_kind.items())],
+    b.sheet("By kind and year", head, [[k] + [v.get(x, 0) for x in LEVELS] + [sum(v.values())] for k, v in sorted(by_kind.items())],
             total=True, note="Copies printed for each kind of exam in each year, by class")
     return b.wb
 

@@ -12,7 +12,8 @@ const CLASSES: [string, string][] = [
   ["P3", "P.3"], ["P4", "P.4"], ["P5", "P.5"], ["P6", "P.6"], ["P7", "P.7"],
 ];
 const LOWER = new Set(["B", "M", "T", "P1", "P2", "P3"]);
-const KINDS: [string, string][] = [["BOT", "Beginning of Term (BOT)"], ["MOT", "Mid of Term (MOT)"], ["EOT", "End of Term (EOT)"]];
+const KINDS: [string, string][] = [["BOT", "Beginning of Term (BOT)"], ["MOT", "Mid of Term (MOT)"], ["EOT", "End of Term (EOT)"],
+  ["OTH", "Other exam (mock, test…)"]];
 
 type Figures = { ordered: number; printed: number; pages_printed: number; sheets: number; spoilt: number; counted: number; issued: number;
   returned: number; sold: number; in_store: number; with_sales: number; value: number; collected: number; debt: number };
@@ -45,9 +46,9 @@ function TermExams() {
   return (
     <>
       <ErrorNote error={list.error} />
-      <PageHead title="Term exams" sub="Beginning, Mid and End of Term exams. One order prints every class, Baby class to P.7. Baby class to P.3 have one price, P.4 to P.7 another. Any extra copies during the term are an extra order. Each class then goes through printing, store and sales like any print order." />
+      <PageHead title="Term exams" sub="Beginning, Mid and End of Term exams, and other exams that come in during the term (mocks, tests, often for P.6 and P.7). One order prints the classes you enter. Baby class to P.3 have one price, P.4 to P.7 another. Any extra copies during the term are an extra order. Each class then goes through printing, store and sales like any print order." />
 
-      <Disclosure title="New term exam" sub="BOT, MOT or EOT: copies for each class" icon="plus" primary defaultOpen={!rows.length}>
+      <Disclosure title="New term exam" sub="BOT, MOT, EOT or another exam (e.g. P.7 mock): copies for each class" icon="plus" primary defaultOpen={!rows.length}>
         <NewSeries onDone={list.reload} />
       </Disclosure>
 
@@ -115,7 +116,7 @@ function NewSeries({ onDone }: { onDone: () => void }) {
       e.preventDefault();
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("series", { body: {
-        kind: f.get("kind"), term: Number(f.get("term")), year: Number(f.get("year")), 
+        kind: f.get("kind"), name: f.get("name") || "", term: Number(f.get("term")), year: Number(f.get("year")), 
         exam_date: f.get("exam_date") || null, note: f.get("note"), sides: Number(f.get("sides")), numbered: f.get("numbered") === "1",
         lines: lines.filter((l) => l.qty > 0),
       } }), "Term exam ordered. The printers have been told.");
@@ -123,6 +124,7 @@ function NewSeries({ onDone }: { onDone: () => void }) {
     }}>
       <div className="grid3">
         <label>Exam<select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        {kind === "OTH" && <label>Name of the exam<input name="name" required minLength={2} maxLength={80} placeholder="e.g. Mock 1, Weekly test 3" /></label>}
         <label>Term<select name="term" defaultValue="1"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option></select></label>
         <label>Year<input name="year" type="number" min={2000} max={2100} inputMode="numeric" required defaultValue={new Date().getFullYear()} /></label>
         <label>Exam date (optional)<input name="exam_date" type="date" /></label>
@@ -132,7 +134,7 @@ function NewSeries({ onDone }: { onDone: () => void }) {
       </div>
       {settings.data && (prices
         ? <p className="mini" style={{ margin: 0 }}>Prices from <Link href="/owner/settings">Settings</Link>: Baby class to P.3 {ugx(prices[0])}, P.4 to P.7 {ugx(prices[1])} per copy.</p>
-        : st ? <div className="banner info">Set the {kind} prices per copy in <Link href="/owner/settings">Settings</Link> before ordering.</div>
+        : st ? <div className="banner info">Set the {kind === "OTH" ? "other exam" : kind} prices per copy in <Link href="/owner/settings">Settings</Link> before ordering.</div>
         : <div className="banner info">Choose a branch at the top of the screen to order.</div>)}
       <ClassGrid lines={lines} setLines={setLines} prices={prices} />
       <div><button disabled={busy || !prices}>Order the term exam</button></div>

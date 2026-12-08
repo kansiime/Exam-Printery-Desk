@@ -16,7 +16,8 @@ from .permissions import OWNER, roles
 from .services import Ledger
 
 LABEL = dict(Level.choices)
-KINDS = ["BOT", "MOT", "EOT"]
+KINDS = ["BOT", "MOT", "EOT", "OTH"]
+KIND_HEAD = {"BOT": "BOT", "MOT": "MOT", "EOT": "EOT", "OTH": "Other exams"}
 DEFAULT = {1: ((1, 1), (4, 30)), 2: ((5, 1), (8, 31)), 3: ((9, 1), (12, 31))}
 
 
@@ -207,11 +208,11 @@ def printing_excel(request):
     tot = r["totals"]
     when = f"{r['starts']:%d %b %Y} to {r['ends']:%d %b %Y}" + ("" if r["dates_set"] else " (usual dates: set the real ones on the Printed screen)")
     b.sheet("Summary", ["Printing", "Jobs", "Copies printed", "Pages printed (meter)", "Sheets of paper", "Spoilt sheets"],
-            [["Term exams (BOT, MOT, EOT)", *[tot["term_exams"][k] for k in ("jobs", "copies", "pages", "sheets", "spoilt")]],
+            [["Term exams (BOT, MOT, EOT, other exams by class)", *[tot["term_exams"][k] for k in ("jobs", "copies", "pages", "sheets", "spoilt")]],
              ["Other print orders", *[tot["other_orders"][k] for k in ("jobs", "copies", "pages", "sheets", "spoilt")]],
              ["Other copier jobs", *[tot["other_jobs"][k] for k in ("jobs", "copies", "pages", "sheets", "spoilt")]]],
             total=True, note=f"Everything printed in {r['title']}: {when}")
-    b.sheet("By class", ["Class", "Copies ordered"] + [f"{k} copies printed" for k in KINDS] + ["Total copies printed", "Pages printed", "Sheets of paper"],
+    b.sheet("By class", ["Class", "Copies ordered"] + [f"{KIND_HEAD[k]} copies printed" for k in KINDS] + ["Total copies printed", "Pages printed", "Sheets of paper"],
             [[c["label"], c["ordered"]] + [c[k] for k in KINDS] + [c["copies"], c["pages"], c["sheets"]] for c in r["by_class"]],
             total=True, note=f"Term exams of {r['title']}, class by class")
     b.sheet("By exam", ["Exam", "Orders", "Copies ordered", "Copies printed", "Printing jobs", "Pages printed", "Sheets of paper", "Spoilt sheets"],

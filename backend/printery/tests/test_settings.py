@@ -7,7 +7,7 @@ from printery.tests.test_branches import PW, branch_team
 from printery.tests.test_flow import client_for, post
 
 pytestmark = pytest.mark.django_db
-PRICES = {"bot_lower": 1000, "bot_upper": 1500, "mot_lower": 1200, "mot_upper": 1700, "eot_lower": 1300, "eot_upper": 1800, "other_price": 2000}
+PRICES = {"bot_lower": 1000, "bot_upper": 1500, "mot_lower": 1200, "mot_upper": 1700, "eot_lower": 1300, "eot_upper": 1800, "oth_lower": 800, "oth_upper": 1000, "other_price": 2000}
 
 
 @pytest.fixture
@@ -55,3 +55,25 @@ def test_each_branch_has_its_own_and_who_may_change_them(two):
     assert aa["owner"].patch("/api/settings/", {"bot_upper": -3}, format="json").status_code == 400
     assert aa["sales"].get("/api/settings/").status_code == 403
     assert aa["printer"].patch("/api/settings/", {"bot_lower": 1}, format="json").status_code == 403
+
+
+def test_other_exams_by_class_during_the_term(two):
+    from printery.tests.test_flow import photo
+    aa = two["aa"]
+    aa["owner"].patch("/api/settings/", {**PRICES, "oth_lower": 800, "oth_upper": 1000}, format="json")
+    lines = [{"level": "P7", "qty": 250}, {"level": "P6", "qty": 180}]
+    res = aa["owner"].post("/api/series/", {"kind": "OTH", "term": 3, "year": 2026, "lines": lines}, format="json")
+    assert res.status_code == 400 and "Give the exam a name" in str(res.data)
+    sid = post(aa["owner"], "/api/series/", {"kind": "OTH", "name": " Mock  1 ", "term": 3, "year": 2026, "lines": lines})["id"]
+    assert {e.name: e.price for e in Exam.objects.filter(series_id=sid)} == {"Mock 1 Term 3 2026 · P.6": 1000, "Mock 1 Term 3 2026 · P.7": 1000}
+    # Another one in the same term is fine; the same name again isn't.
+    assert post(aa["owner"], "/api/series/", {"kind": "OTH", "name": "Weekly test 3", "term": 3, "year": 2026, "lines": lines[:1]})
+    again = aa["owner"].post("/api/series/", {"kind": "OTH", "name": "mock 1", "term": 3, "year": 2026, "lines": lines}, format="json")
+    assert again.status_code == 400 and "already exists" in str(again.data)
+    # It counts in Printed per term, class by class, under "Other exams".
+    p7 = Exam.objects.get(series_id=sid, level="P7")
+    run = post(aa["printer"], "/api/prints/", {"exam": p7.id, "meter_before": 10, "photo_before": photo()}, fmt="multipart")
+    post(aa["printer"], f"/api/prints/{run['id']}/finish/", {"qty": 250, "spoilt": 0, "meter_after": 10 + 250 * 8, "photo_after": photo()}, fmt="multipart")
+    r = aa["owner"].get("/api/printed/?year=2026&term=3").data
+    row = next(c for c in r["by_class"] if c["level"] == "P7")
+    assert row["OTH"] == 250 and r["totals"]["term_exams"]["copies"] == 250
