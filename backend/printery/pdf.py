@@ -159,6 +159,7 @@ def sheet_parts(ws):
 
 def workbook_pdf(wb, title, subtitle=""):
     from reportlab.lib.units import mm
+    from reportlab.lib.styles import ParagraphStyle
     from reportlab.platypus import PageBreak, Paragraph, Spacer
 
     S = styles()
@@ -179,8 +180,9 @@ def workbook_pdf(wb, title, subtitle=""):
             story.append(PageBreak())
         first = False
         story.append(Paragraph(esc(ws.title), S["h2"]))
+        keep = ParagraphStyle("note", parent=S["muted"], keepWithNext=1)  # a note stays with its table
         for n in notes:
-            story.append(Paragraph(esc(n), S["muted"]))
+            story.append(Paragraph(esc(n), keep))
         if not body:
             story.append(Paragraph("Nothing to show.", S["muted"]))
             continue

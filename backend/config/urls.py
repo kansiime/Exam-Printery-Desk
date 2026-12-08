@@ -3,7 +3,7 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
-from printery import branches, extras, history, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing
+from printery import branches, extras, history, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing
 from printery import views as v
 
 router = DefaultRouter()
@@ -60,6 +60,7 @@ api = [
     path("term-dates/", term_printing.term_dates_view),
     path("sales-report/", sales_report.sales_report_file),
     path("store-report/", store_report.store_report_file),
+    path("printer-report/", printer_report.printer_report_file),
     path("schools/<int:school_id>/statement/", statement.school_statement),
     path("schools/<int:school_id>/statement/excel/", statement.school_statement_excel),
     path("pilot/compare/", reports.pilot_compare),

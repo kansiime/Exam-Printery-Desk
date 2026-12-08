@@ -41,6 +41,8 @@ function Reports() {
   const { busy, run } = useAction();
   const d = rep.data;
   const users = useData<{ id: number; role: string; is_active: boolean; first_name: string; last_name: string; username: string }[]>("users");
+  const printers = (users.data ?? []).filter((u) => u.role === "printer" && u.is_active)
+    .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
   const storeKeepers = (users.data ?? []).filter((u) => u.role === "store" && u.is_active)
     .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
   const reload = () => { rep.reload(); expenses.reload(); };
@@ -148,6 +150,14 @@ function Reports() {
         <div className="row">{storeKeepers.map((u) => (
           <button key={u.id} type="button" className="ghost"
             onClick={() => download(`store-report/?${q || "period=all"}&store=${u.id}&file=pdf`, `store-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}: PDF</button>
+        ))}</div>
+      </section>}
+
+      {printers.length > 0 && <section className="block noprint"><h2>Printers</h2>
+        <p className="sub" style={{ margin: 0 }}>Each printer&apos;s PDF for this page&apos;s period: every job with the copier meter before and after, copies, extra pages, spoilt sheets, paper used and any gaps in the meter.</p>
+        <div className="row">{printers.map((u) => (
+          <button key={u.id} type="button" className="ghost"
+            onClick={() => download(`printer-report/?${q || "period=all"}&printer=${u.id}&file=pdf`, `printer-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}: PDF</button>
         ))}</div>
       </section>}
 

@@ -25,6 +25,11 @@ export function StoreReportDownload({ storeId, name, compact }: { storeId?: numb
   return <PeriodReport endpoint="store-report" who={storeId ? `store=${storeId}` : ""} file={`store-report${name ? "-" + name : ""}`} compact={compact} />;
 }
 
+/** Download a printer's report (print jobs, meter readings, extra pages, paper, meter gaps) as PDF or Excel. */
+export function PrinterReportDownload({ printerId, name, compact }: { printerId?: number; name?: string; compact?: boolean }) {
+  return <PeriodReport endpoint="printer-report" who={printerId ? `printer=${printerId}` : ""} file={`printer-report${name ? "-" + name : ""}`} compact={compact} />;
+}
+
 function PeriodReport({ endpoint, who, file: fileName, compact }: { endpoint: string; who: string; file: string; compact?: boolean }) {
   const toast = useToast();
   const [kind, setKind] = useState("term");

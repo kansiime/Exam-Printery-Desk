@@ -133,3 +133,30 @@ def test_store_report_keeps_the_final_count_blind(api, team):
     assert own["summary"]["counted"] == 0 and own["left_out"] == ["BOT Term 1 2027"] and own["stock"][0]["in_store"] is None
     boss = store_report(team["store"], None, None)
     assert boss["summary"]["counted"] == 50 and boss["stock"][0]["in_store"] == 30
+
+
+def test_printer_gets_a_pdf_of_their_jobs(api, team):
+    from printery.printer_report import printer_report
+    from printery.tests.test_flow import photo
+    exam = full_flow(api, team, printed=98, meter_after=1000 + 98 * 8 + 2 + 40)  # 40 extra pages (5 copies)
+    end = 1000 + 98 * 8 + 2 + 40
+    post(api["printer"], "/api/other-prints/", {"description": "School letters", "machine": "Main copier", "meter_before": end + 10,
+                                                "meter_after": end + 30, "photo_before": photo(), "photo_after": photo()}, fmt="multipart")
+    other = post(api["owner"], "/api/exams/", {"name": "S.3 English", "ordered_qty": 50, "price": 2000, "pages": 4, "sides": 1})
+    post(api["printer"], "/api/prints/", {"exam": other["id"], "machine": "Main copier", "meter_before": end + 30, "photo_before": photo()},
+         fmt="multipart")  # started, not finished
+
+    r = printer_report(team["printer"], None, None)
+    s = r["summary"]
+    assert (s["jobs"], s["finished"], s["unfinished"], s["copies"], s["extra"], s["spoilt"]) == (2, 1, 1, 98, 40, 2)
+    assert (s["other_jobs"], s["other_pages"], s["gaps"], s["overlaps"]) == (1, 20, 1, 0)
+    assert r["jobs"][0]["flag"].startswith("40 extra pages") and r["jobs"][1]["flag"] == "Not finished"
+    assert r["gaps"][0]["problem"] == "10 pages with no record"
+
+    res = api["printer"].get("/api/printer-report/?period=all")
+    assert res.status_code == 200 and res.content[:4] == b"%PDF" and "printer-report-" in res["Content-Disposition"]
+    wb = load_workbook(io.BytesIO(api["printer"].get("/api/printer-report/?period=all&file=xlsx").content))
+    assert wb.sheetnames[:3] == ["Summary", "Print jobs", "By exam and class"]
+    assert api["owner"].get(f"/api/printer-report/?period=all&printer={team['printer'].id}").content[:4] == b"%PDF"
+    assert api["owner"].get("/api/printer-report/").status_code == 400
+    assert api["store"].get("/api/printer-report/").status_code == 403

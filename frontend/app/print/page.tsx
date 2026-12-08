@@ -5,6 +5,7 @@ import { CancelOrReport, Disclosure, EmptyCard, ErrorNote, Feed, PageHead, Photo
 import { api, toForm } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { Me, isBoss, useData } from "@/lib/session";
+import { PrinterReportDownload } from "@/components/SalesReport";
 
 type Exam = { id: number; name: string; ordered_qty: number; pages: number; sides: number; numbered: boolean; note: string; created_at: string; closed_at: string | null };
 type Run = { id: number; exam: number; exam_name: string; machine: string; meter_before: number; meter_after: number | null; qty: number | null; started_at: string; done_at: string | null; by: string; created_by: number | null; photo_before: string | null; photo_after: string | null };
@@ -34,6 +35,10 @@ function Printing({ me }: { me: Me }) {
         : <EmptyCard icon="printer">Nothing to print right now. New orders from the owner appear here.</EmptyCard>}
       <OtherPrinting onDone={reload} />
       <a className="panel" href="/owner/qr" style={{ textDecoration: "none", color: "inherit" }}><b>QR code stickers</b><span className="sub">Print a sheet of QR stickers for numbered copies, so schools can check a copy is genuine.</span></a>
+      {me.role === "printer" && <section className="panel"><h3>My printing report</h3>
+        <p className="mini" style={{ margin: 0 }}>A PDF of every job you printed: copier meter before and after, copies, extra pages, spoilt sheets, other copier work, paper used and any gaps in the meter.</p>
+        <PrinterReportDownload />
+      </section>}
       <section className="panel"><h3>Recently printed</h3><Feed items={recent} empty="Nothing printed yet." /></section>
     </>
   );
