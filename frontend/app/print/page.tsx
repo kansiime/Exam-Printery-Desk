@@ -4,7 +4,7 @@ import { Shell } from "@/components/Shell";
 import { CancelOrReport, Disclosure, EmptyCard, ErrorNote, Feed, PageHead, PhotoInput, T, useAction } from "@/components/ui";
 import { api, toForm } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
-import { Me, useData } from "@/lib/session";
+import { Me, isBoss, useData } from "@/lib/session";
 
 type Exam = { id: number; name: string; ordered_qty: number; pages: number; sides: number; numbered: boolean; note: string; created_at: string; closed_at: string | null };
 type Run = { id: number; exam: number; exam_name: string; machine: string; meter_before: number; meter_after: number | null; qty: number | null; started_at: string; done_at: string | null; by: string; created_by: number | null; photo_before: string | null; photo_after: string | null };
@@ -68,7 +68,7 @@ function Ticket({ exam, run, me, onDone }: { exam: Exam; run?: Run; me: Me; onDo
           <p className="mini" style={{ margin: 0 }}>Step 1 of 2. After printing you&apos;ll post the count, which sends the exam to the store.</p>
           <div><button disabled={busy}><T>Start printing</T></button></div>
         </form>
-      ) : run.created_by && run.created_by !== me.id && me.role !== "owner" ? (
+      ) : run.created_by && run.created_by !== me.id && !isBoss(me) ? (
         <p className="banner info" style={{ margin: 0 }}>{run.by} is printing this (started {when(run.started_at)}, meter {fmt(run.meter_before)}). Only they can post the count.</p>
       ) : (
         <form onSubmit={async (e) => {

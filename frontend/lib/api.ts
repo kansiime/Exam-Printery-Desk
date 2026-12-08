@@ -13,6 +13,18 @@ export class ApiError extends Error {
 
 export class OfflineError extends Error {}
 
+// The super admin chooses which branch to work in (empty = all branches). Everyone else always
+// works in their own branch: the server ignores this for them.
+const BRANCH_KEY = "printery-branch";
+export function getBranch(): string {
+  try { return localStorage.getItem(BRANCH_KEY) ?? ""; } catch { return ""; }
+}
+export function setBranch(id: string) {
+  try { id ? localStorage.setItem(BRANCH_KEY, id) : localStorage.removeItem(BRANCH_KEY); } catch {}
+}
+/** Headers for a plain fetch (downloads) that must stay in the chosen branch. */
+export const branchHeaders = (): Record<string, string> => (getBranch() ? { "X-Branch": getBranch() } : {});
+
 function cookie(name: string) {
   return document.cookie.split("; ").find((c) => c.startsWith(name + "="))?.split("=")[1] ?? "";
 }
@@ -32,7 +44,7 @@ function messageFrom(data: unknown): [string, Record<string, string>] {
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
   const method = opts.method ?? (opts.body || opts.form ? "POST" : "GET");
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json", ...branchHeaders() };
   if (method !== "GET") {
     if (!cookie("csrftoken")) await fetch("/api/auth/csrf/", { credentials: "same-origin" }).catch(() => undefined);
     headers["X-CSRFToken"] = decodeURIComponent(cookie("csrftoken"));

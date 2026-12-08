@@ -62,7 +62,9 @@ def test_change_history_shows_who_changed_what(api, team):
     assert any(i["label"] == "Musa (Sales person)" and i["action"] == "changed" for i in acct)
     only_musa = api["owner"].get(f"/api/history/?person={team['sales'].id}").data["items"]
     assert only_musa and all(i["by"] == "Musa" for i in only_musa)
-    assert api["sales"].get("/api/history/").status_code == 403
+    # Workers see only their own actions ("My activity"), whatever person they ask for.
+    mine = api["sales"].get(f"/api/history/?person={team['owner'].id}").data
+    assert mine["items"] and all(i["by_id"] == team["sales"].id for i in mine["items"])
 
 
 def test_sale_and_payment_receipts(api, team):

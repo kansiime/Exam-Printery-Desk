@@ -3,23 +3,52 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 
+class Branch(models.Model):
+    """One printery location. Each branch runs its own printing, store, sales, cash and debts;
+    its people see only their own branch. The super admin (owner) creates branches and sees them all."""
+
+    name = models.CharField(max_length=120, unique=True)
+    location = models.CharField(max_length=200, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    is_active = models.BooleanField(default=True, help_text="A closed branch keeps its records but its people can't sign in")
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "branches"
+
+    def __str__(self):
+        return self.name
+
+
 class User(AbstractUser):
     """A person who works at the printery. The role decides which screens and
-    actions they get; the owner creates every account."""
+    actions they get. The super admin (owner) creates branches and managers; a
+    branch manager runs one branch and creates its workers."""
 
     class Role(models.TextChoices):
-        OWNER = "owner", "Owner"
+        OWNER = "owner", "Super admin (owner)"
+        MANAGER = "manager", "Branch manager"
         PRINTER = "printer", "Printer"
         STORE = "store", "Store keeper"
         SALES = "sales", "Sales person"
 
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.SALES)
     phone = models.CharField(max_length=20, blank=True)
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, null=True, blank=True, related_name="people",
+                               help_text="Everyone except the super admin works in one branch")
     failed_logins = models.PositiveSmallIntegerField(default=0)
     locked_until = models.DateTimeField(null=True, blank=True, help_text="Locked after too many wrong passwords")
     commission_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0,
                                              help_text="Sales people: commission on money they collect")
     history = HistoricalRecords()
+
+    @property
+    def is_admin(self):
+        """The super admin: the business owner, over every branch."""
+        return self.is_superuser or self.role == self.Role.OWNER
 
     @property
     def display_name(self):
@@ -44,6 +73,20 @@ class PasswordResetCode(models.Model):
     expires_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
     used_at = models.DateTimeField(null=True, blank=True)
+
+
+class SignIn(models.Model):
+    """Every sign-in attempt, so each person is accountable for what is done under their name."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name="sign_ins")
+    username = models.CharField(max_length=150)
+    success = models.BooleanField()
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    device = models.CharField(max_length=200, blank=True)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at"]
 
 
 class ResetRequest(models.Model):

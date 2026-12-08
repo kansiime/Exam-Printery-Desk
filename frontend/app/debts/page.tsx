@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { fmt, today, ugx, when } from "@/lib/format";
 import { ReceiptButton, ReceiptDialog } from "@/components/Receipt";
 import { useT } from "@/lib/i18n";
-import { Me, useData } from "@/lib/session";
+import { Me, isBoss, useData } from "@/lib/session";
 
 type DebtVisit = { id: number; exam: string; copies: number; price: number; debt: number; date: string; due: string | null; overdue: boolean; age_days: number; sales: string };
 type Note = { id: number; text: string; promised_amount: number | null; promised_date: string | null; by: string; created_at: string };
@@ -40,7 +40,7 @@ function DebtsScreen({ me }: { me: Me }) {
         ? "WhatsApp reminders go to schools automatically: 2 days before the promised date, when it is missed, then weekly."
         : "Automatic WhatsApp reminders are not switched on yet, so use the green “Remind on WhatsApp” button. It opens WhatsApp with the message written."}</p>}
       {data?.schools.length ? data.schools.map((s) => <Debtor key={s.id} s={s} me={me} onChange={d.reload} />) : <EmptyCard icon="check">No schools owe money right now.</EmptyCard>}
-      {me.role === "owner" && data && data.total > 0 && <p className="mini">Biggest debtor: {data.schools[0].school}, {ugx(data.schools[0].total)}.</p>}
+      {isBoss(me) && data && data.total > 0 && <p className="mini">Biggest debtor: {data.schools[0].school}, {ugx(data.schools[0].total)}.</p>}
     </>
   );
 }
@@ -108,7 +108,7 @@ function Debtor({ s, me, onChange }: { s: School; me: Me; onChange: () => void }
       <ul className="feed">
         {s.visits.map((v) => (
           <li key={v.id}><time>{when(v.date)}</time><span className="grow">{v.exam}: {fmt(v.copies)} × {fmt(v.price)}, owes <b>{fmt(v.debt)}</b>
-            {me.role === "owner" && <><br /><span className="mini">Sold by {v.sales} · {v.age_days} days ago</span></>}</span><span className="act"><ReceiptButton kind="sale" id={v.id} /></span></li>
+            {isBoss(me) && <><br /><span className="mini">Sold by {v.sales} · {v.age_days} days ago</span></>}</span><span className="act"><ReceiptButton kind="sale" id={v.id} /></span></li>
         ))}
         {s.notes.map((n) => (
           <li key={"n" + n.id}><time>{when(n.created_at)}</time><span className="grow"><b>Note:</b> “{n.text}”

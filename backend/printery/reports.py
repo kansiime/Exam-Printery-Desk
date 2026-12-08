@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from . import serializers as S
 from .models import Expense, Feedback, Method, Notification
 from .notify import OWNER, people, tell
-from .permissions import roles
+from .permissions import is_boss, roles
 from .services import Ledger
 
 
@@ -186,8 +186,7 @@ class FeedbackViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.G
 
     def get_queryset(self):
         qs = Feedback.objects.select_related("created_by").order_by("-created_at")
-        is_owner = self.request.user.is_superuser or self.request.user.role == OWNER
-        return qs if is_owner else qs.filter(created_by=self.request.user)
+        return qs if is_boss(self.request) else qs.filter(created_by=self.request.user)
 
     def perform_create(self, serializer):
         f = serializer.save(created_by=self.request.user)
@@ -196,7 +195,7 @@ class FeedbackViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.G
 
     @action(detail=True, methods=["post"])
     def resolve(self, request, pk=None):
-        if not (request.user.is_superuser or request.user.role == OWNER):
+        if not is_boss(request):
             return Response(status=403)
         Feedback.objects.filter(pk=pk).update(resolved_at=timezone.now())
         return Response({"ok": True})

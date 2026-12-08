@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, Disclosure, ErrorNote, Kpi, PageHead, Pill, useAction, useToast } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, branchHeaders } from "@/lib/api";
 import { fmt, today, when } from "@/lib/format";
 import { useData } from "@/lib/session";
 
@@ -44,7 +44,7 @@ function Reports() {
 
   async function downloadExcel() {
     try {
-      const res = await fetch(`/api/reports/excel/${q ? "?" + q : ""}`, { credentials: "same-origin" });
+      const res = await fetch(`/api/reports/excel/${q ? "?" + q : ""}`, { credentials: "same-origin", headers: branchHeaders() });
       if (!res.ok) throw new Error();
       const blob = await res.blob();
       const a = document.createElement("a");

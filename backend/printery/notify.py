@@ -6,20 +6,36 @@ import logging
 import threading
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
 from accounts.models import User
 
+from .branching import ALL, scope, use_branch
 from .models import Notification, PushSubscription
 
 log = logging.getLogger(__name__)
-OWNER, PRINTER, STORE, SALES = User.Role.OWNER, User.Role.PRINTER, User.Role.STORE, User.Role.SALES
+OWNER, MANAGER = User.Role.OWNER, User.Role.MANAGER
+PRINTER, STORE, SALES = User.Role.PRINTER, User.Role.STORE, User.Role.SALES
 
 
-def people(*roles):
+def people(*roles, level=None):
+    """Active people with these roles in the branch in force.
+
+    OWNER means whoever runs the branch: its managers. The super admin also gets the message when
+    the branch has no manager, when it is urgent, or when no single branch is in force.
+    """
     qs = User.objects.filter(is_active=True)
+    s = scope()
+    workers = [r for r in roles if r != OWNER] + ([MANAGER] if OWNER in roles else [])
+    found = qs.filter(role__in=workers, is_superuser=False)
+    if s != ALL:
+        found = found.filter(branch_id=s) if s is not None else found.filter(branch__isnull=True)
+    found = list(found)
     if OWNER in roles:
-        return list(qs.filter(role__in=roles)) + list(qs.filter(is_superuser=True).exclude(role__in=roles))
-    return list(qs.filter(role__in=roles))
+        has_manager = any(u.role == MANAGER for u in found)
+        if s == ALL or not has_manager or str(level) == Notification.Level.URGENT:
+            found += list(qs.filter(Q(role=OWNER) | Q(is_superuser=True)))
+    return list({u.id: u for u in found}.values())
 
 
 def tell(recipients, title, body="", link="", level=Notification.Level.INFO, photos=None, key="", exclude=None):
@@ -66,33 +82,42 @@ def push(user, title, body, link, level):
     threading.Thread(target=send, daemon=True).start()
 
 
-def tell_roles(roles, *args, **kwargs):
-    tell(people(*roles), *args, **kwargs)
+def tell_roles(roles, title, body="", link="", level=Notification.Level.INFO, **kwargs):
+    tell(people(*roles, level=level), title, body, link, level, **kwargs)
 
 
 def check_findings():
     """Ring the owner for every new serious fraud warning (each warning only once)."""
     from .services import audit
+    branch = scope()  # the warnings are about the branch that made the change
 
     def run():
-        try:
-            findings = [f for f in audit()["findings"] if f["level"] == "bad"]
-        except Exception:  # never let a check break the save that triggered it
-            log.exception("fraud check failed")
-            return
-        owners = people(OWNER)
-        for f in findings:
-            key = "finding:" + hashlib.sha1(f["text"].encode()).hexdigest()[:40]
-            for owner in owners:
-                try:
-                    with transaction.atomic():
-                        _, created = Notification.objects.get_or_create(recipient=owner, key=key, defaults={
-                            "level": Notification.Level.URGENT, "title": "Fraud warning", "body": f["text"], "link": "/owner/fraud"})
-                except IntegrityError:
-                    continue
-                if created:
-                    push(owner, "Fraud warning", f["text"], "/owner/fraud", "urgent")
+        with use_branch(branch):
+            _ring(audit)
+
     transaction.on_commit(run)
+
+
+def _ring(audit):
+    try:
+        findings = [f for f in audit()["findings"] if f["level"] == "bad"]
+    except Exception:  # never let a check break the save that triggered it
+        log.exception("fraud check failed")
+        return
+    owners = people(OWNER, level=Notification.Level.URGENT)
+    branch = scope()
+    prefix = f"{branch}:" if isinstance(branch, int) else ""  # the same words can be a new warning in another branch
+    for f in findings:
+        key = "finding:" + hashlib.sha1((prefix + f["text"]).encode()).hexdigest()[:40]
+        for owner in owners:
+            try:
+                with transaction.atomic():
+                    _, created = Notification.objects.get_or_create(recipient=owner, key=key, defaults={
+                        "level": Notification.Level.URGENT, "title": "Fraud warning", "body": f["text"], "link": "/owner/fraud"})
+            except IntegrityError:
+                continue
+            if created:
+                push(owner, "Fraud warning", f["text"], "/owner/fraud", "urgent")
 
 
 def photo_url(field):

@@ -9,6 +9,9 @@ store keeper) -> OwnerHandover (store keeper to owner, confirmed by owner).
 Mobile money goes straight to the business number and is matched against
 MomoLine rows from the owner's statement.
 
+Every record belongs to one branch (see branching.py): `objects` shows only the branch the
+signed-in person works in, and new records are saved into it.
+
 Nothing is deleted. Business records are cancelled with a reason
 (Cancellable) and every change is kept by django-simple-history.
 """
@@ -18,21 +21,47 @@ from django.conf import settings
 from django.db import models
 from simple_history.models import HistoricalRecords
 
+from .branching import BranchManager, new_branch_id
+
 USER = settings.AUTH_USER_MODEL
 
 
-class ActiveManager(models.Manager):
+class ActiveManager(BranchManager):
     def get_queryset(self):
         return super().get_queryset().filter(cancelled_at__isnull=True)
 
 
 class Base(models.Model):
+    branch = models.ForeignKey("accounts.Branch", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    objects = BranchManager()  # this branch only
+    unscoped = models.Manager()  # every branch: for related lookups and saving
+
+    # A record made for another record (a payment for a sale, a check for a school) joins its branch.
+    PARENTS = ("visit", "exam", "school", "count")
 
     class Meta:
         abstract = True
         ordering = ["-created_at"]
+        default_manager_name = "objects"
+        base_manager_name = "unscoped"
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.branch_id is None:
+            self.branch_id = self.parent_branch_id() or new_branch_id()
+        super().save(*args, **kwargs)
+
+    def parent_branch_id(self):
+        for name in self.PARENTS:
+            try:
+                field = self._meta.get_field(name)
+            except Exception:
+                continue
+            if field.is_relation and getattr(self, field.attname, None):
+                return getattr(getattr(self, name), "branch_id", None)
+        return None
 
 
 class Cancellable(Base):
@@ -40,12 +69,11 @@ class Cancellable(Base):
     cancelled_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     cancel_reason = models.CharField(max_length=300, blank=True)
 
-    objects = ActiveManager()
-    all_objects = models.Manager()
+    objects = ActiveManager()  # this branch, not cancelled
+    all_objects = BranchManager()  # this branch, cancelled too
 
     class Meta(Base.Meta):
         abstract = True
-        base_manager_name = "all_objects"
 
 
 class Exam(Cancellable):
@@ -274,6 +302,8 @@ class SchoolCheck(Cancellable):
 
 class MomoLine(Base):
     """One payment from the owner's mobile money statement (pasted or webhook)."""
+
+    SHARED_WHEN_NO_BRANCH = True  # webhook payments come to the business number, not one branch
 
     tx_id = models.CharField(max_length=60, unique=True)
     amount = models.PositiveIntegerField()

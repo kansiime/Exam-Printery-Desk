@@ -3,10 +3,11 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
-from printery import extras, history, receipts, reports
+from printery import branches, extras, history, receipts, reports
 from printery import views as v
 
 router = DefaultRouter()
+router.register("branches", branches.BranchViewSet, basename="branch")
 router.register("users", v.UserViewSet, basename="user")
 router.register("exams", v.ExamViewSet, basename="exam")
 router.register("prints", v.PrintViewSet, basename="print")

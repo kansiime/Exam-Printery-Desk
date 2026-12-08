@@ -4,6 +4,7 @@ import re
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import mixins, serializers, status, viewsets
@@ -19,7 +20,8 @@ from .models import (
     CANCELLABLE, CashHandover, CorrectionRequest, Exam, Issue, Method, MomoLine, OtherPrint, OwnerHandover,
     PaperIssue, Payment, PrintRun, Return, School, SchoolCheck, StockCount, StockCountItem, StoreReceipt, Visit,
 )
-from .permissions import OWNER, PRINTER, SALES, STORE, role_of, roles
+from .branching import ALL, filter_scope, scope, use_branch
+from .permissions import OWNER, PRINTER, SALES, STORE, is_boss, role_of, roles
 from .services import Ledger, audit, weekly_schools
 from .tasks import send_visit_confirmation
 from . import notify as N
@@ -49,9 +51,20 @@ class LoginThrottle(ScopedRateThrottle):
 
 
 def me_payload(user):
+    from accounts.models import Branch
+    branch = user.branch if user.branch_id else None
     return {"id": user.id, "username": user.username, "name": user.display_name,
             "first_name": user.first_name, "last_name": user.last_name, "phone": user.phone,
-            "role": OWNER if user.is_superuser else user.role, "business": settings.BUSINESS_NAME}
+            "role": OWNER if user.is_superuser else user.role, "business": settings.BUSINESS_NAME,
+            "branch": {"id": branch.id, "name": branch.name} if branch else None,
+            # The super admin chooses which branch to work in; everyone else works in their own.
+            "branches": [{"id": b.id, "name": b.name, "is_active": b.is_active} for b in Branch.objects.all()] if user.is_admin else []}
+
+
+def record_sign_in(request, username, user, success):
+    from accounts.models import SignIn
+    SignIn.objects.create(user=user, username=username[:150], success=success,
+                          ip=request.META.get("REMOTE_ADDR") or None, device=request.headers.get("User-Agent", "")[:200])
 
 
 @api_view(["GET"])
@@ -77,6 +90,10 @@ def login_view(request):
         mins = max(1, int((account.locked_until - now).total_seconds() // 60) + 1)
         return Response({"detail": f"This account is locked after too many wrong passwords. Try again in {mins} minutes, or ask the owner to unlock it."}, status=400)
     user = authenticate(request, username=account.username if account else username, password=request.data.get("password", ""))
+    closed_branch = user and user.branch_id and not user.branch.is_active and not user.is_admin
+    record_sign_in(request, username, account, bool(user) and not closed_branch)
+    if closed_branch:
+        return Response({"detail": f"The {user.branch.name} branch is closed, so its accounts can't sign in. Ask the super admin."}, status=400)
     if not user:
         if account:
             account.failed_logins += 1
@@ -84,9 +101,10 @@ def login_view(request):
             if account.failed_logins >= MAX_WRONG_PASSWORDS:
                 account.locked_until, account.failed_logins = now + timezone.timedelta(minutes=LOCK_MINUTES), 0
                 fields.append("locked_until")
-                N.tell_roles([OWNER], f"{account.display_name}'s account was locked",
-                             f"{MAX_WRONG_PASSWORDS} wrong passwords in a row. It unlocks by itself in {LOCK_MINUTES} minutes, or unlock it on Team. "
-                             "If it wasn't them, someone may be guessing the password.", "/owner/team", Notification.Level.URGENT, exclude=account)
+                with use_branch(account.branch_id if account.branch_id else ALL):
+                    N.tell_roles([OWNER], f"{account.display_name}'s account was locked",
+                                 f"{MAX_WRONG_PASSWORDS} wrong passwords in a row. It unlocks by itself in {LOCK_MINUTES} minutes, or unlock it on Team. "
+                                 "If it wasn't them, someone may be guessing the password.", "/owner/team", Notification.Level.URGENT, exclude=account)
             account.save(update_fields=fields)
             left = MAX_WRONG_PASSWORDS - account.failed_logins
             if account.locked_until and account.locked_until > now:
@@ -123,7 +141,18 @@ def me(request):
 
 
 # ---------- base ----------
-class CreateListViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+class BranchScoped:
+    """A class-level `queryset` is built once, before anyone signs in, so it can't know the branch:
+    filter it by the branch in force on every request."""
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if any(f.name == "branch" for f in qs.model._meta.fields):
+            return filter_scope(qs, shared_when_none=getattr(qs.model, "SHARED_WHEN_NO_BRANCH", False))
+        return qs
+
+
+class CreateListViewSet(BranchScoped, mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """Business records are created and read, never edited or deleted. The owner cancels them."""
 
     def perform_create(self, serializer):
@@ -131,10 +160,22 @@ class CreateListViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.R
 
 
 class UserViewSet(viewsets.ModelViewSet):
+    """The super admin manages everyone (in the chosen branch, or all); a branch manager, their branch's workers."""
+
     serializer_class = S.UserSerializer
     permission_classes = [roles(OWNER)]
-    queryset = User.objects.order_by("role", "first_name")
     http_method_names = ["get", "post", "patch"]
+    branch_free = True  # the super admin can add a manager while looking at all branches
+
+    def get_queryset(self):
+        qs = User.objects.select_related("branch").order_by("branch__name", "role", "first_name")
+        me = self.request.user
+        if not me.is_admin:
+            return qs.filter(branch_id=me.branch_id).exclude(role=OWNER).exclude(is_superuser=True)
+        s = scope()
+        if s == ALL:
+            return qs
+        return qs.filter(Q(branch_id=s) | Q(role=OWNER) | Q(is_superuser=True)) if s is not None else qs.filter(branch__isnull=True)
 
     @action(detail=True, methods=["post"])
     def unlock(self, request, pk=None):
@@ -173,8 +214,8 @@ class PrintViewSet(CreateListViewSet):
     def finish(self, request, pk=None):
         run = self.get_object()
         # With several printers, only the person who started a job (or the owner) may post it.
-        if run.created_by_id and run.created_by_id != request.user.id and role_of(request) != OWNER:
-            return Response({"detail": f"{run.created_by.display_name} started this job, so they must post it. Ask the owner if they can't."}, status=403)
+        if run.created_by_id and run.created_by_id != request.user.id and not is_boss(request):
+            return Response({"detail": f"{run.created_by.display_name} started this job, so they must post it. Ask the manager if they can't."}, status=403)
         ser = S.PrintFinishSerializer(run, data=request.data)
         ser.is_valid(raise_exception=True)
         ser.save(done_at=timezone.now())
@@ -412,7 +453,7 @@ class SchoolCheckViewSet(CreateListViewSet):
     queryset = SchoolCheck.objects.select_related("school")
 
 
-class MomoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+class MomoViewSet(BranchScoped, mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = S.MomoLineSerializer
     permission_classes = [roles(OWNER)]
     queryset = MomoLine.objects.all()
@@ -431,7 +472,8 @@ class MomoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             amount = next((t.replace(",", "") for t in toks if t != tx and re.fullmatch(r"\d+(\.\d+)?", t.replace(",", ""))), None)
             if not tx or not amount:
                 continue
-            _, created = MomoLine.objects.get_or_create(tx_id=tx.upper(), defaults={"amount": int(float(amount)), "created_by": request.user})
+            # Transaction IDs are unique across the business, so look in every branch.
+            _, created = MomoLine.unscoped.get_or_create(tx_id=tx.upper(), defaults={"amount": int(float(amount)), "created_by": request.user})
             added, skipped = added + created, skipped + (not created)
         if not added and not skipped:
             return Response({"detail": "No lines read. Put one payment per line: transaction ID, then amount."}, status=400)
@@ -443,7 +485,7 @@ class CorrectionViewSet(CreateListViewSet):
 
     def get_queryset(self):
         qs = CorrectionRequest.objects.filter(resolved_at__isnull=True).select_related("created_by")
-        return qs if role_of(self.request) == OWNER else qs.filter(created_by=self.request.user)
+        return qs if is_boss(self.request) else qs.filter(created_by=self.request.user)
 
     def get_permissions(self):
         if self.action == "dismiss":
@@ -597,7 +639,7 @@ def field_summary(request):
 @permission_classes([roles(OWNER, SALES)])
 def debts(request):
     L = Ledger()
-    visits = L.visits if role_of(request) == OWNER else [v for v in L.visits if v.sales_id == request.user.id]
+    visits = L.visits if is_boss(request) else [v for v in L.visits if v.sales_id == request.user.id]
     today = timezone.localdate()
     by_school = {}
     for v in visits:
@@ -697,7 +739,7 @@ def momo_webhook(request):
     tx, amount = str(request.data.get("transaction_id", "")).strip().upper(), request.data.get("amount")
     if not tx or amount in (None, ""):
         return Response({"detail": "transaction_id and amount are required"}, status=400)
-    MomoLine.objects.get_or_create(tx_id=tx, defaults={"amount": int(float(amount)), "payer": str(request.data.get("payer", ""))[:60],
+    MomoLine.unscoped.get_or_create(tx_id=tx, defaults={"amount": int(float(amount)), "payer": str(request.data.get("payer", ""))[:60],
                                                        "received_at": timezone.now(), "source": "webhook"})
     return Response({"ok": True})
 

@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from .models import CopyScan, DayClose, Exam, Method, Notification, PushSubscription, StoreReceipt
+from .branching import use_branch
 from .notify import OWNER, STORE, people, tell
 from .permissions import SALES, role_of, roles
 from .services import Ledger, parse_serials, ugx
@@ -75,7 +76,7 @@ def day_close(request):
         parts = [f"{abs(v):,} copies {'more' if v > 0 else 'missing'} ({L.exams[int(k)].name if int(k) in L.exams else 'exam'})" for k, v in gaps.items()]
         if c.cash_gap:
             parts.append(f"cash {ugx(abs(c.cash_gap))} {'more' if c.cash_gap > 0 else 'short'}")
-        tell(people(OWNER), f"{request.user.display_name}'s day close doesn't match", "; ".join(parts) + ".", "/store", Notification.Level.URGENT)
+        tell(people(OWNER, level=Notification.Level.URGENT), f"{request.user.display_name}'s day close doesn't match", "; ".join(parts) + ".", "/store", Notification.Level.URGENT)
     return Response(close_row(c, Ledger()))
 
 
@@ -92,7 +93,7 @@ def confirm_close(request, close_id):
     c.store_note = str(request.data.get("note", ""))[:300]
     c.save(update_fields=["confirmed_by", "confirmed_at", "store_result", "store_note"])
     if result == "mismatch":
-        tell(people(OWNER), f"{request.user.display_name} says {c.sales.display_name}'s day close does not match",
+        tell(people(OWNER, level=Notification.Level.URGENT), f"{request.user.display_name} says {c.sales.display_name}'s day close does not match",
              c.store_note, "/store", Notification.Level.URGENT)
     tell([c.sales], f"Your day close was {'confirmed' if result == 'match' else 'marked as not matching'} by {request.user.display_name}",
          c.store_note, "/field", Notification.Level.INFO if result == "match" else Notification.Level.ACTION)
@@ -188,22 +189,27 @@ def verify_copy(request, exam_id, serial, sig):
     """Public: anyone who scans a copy's QR code sees whether it is genuine and who it was sold to."""
     exam = Exam.all_objects.filter(pk=exam_id).first()
     ip = request.META.get("REMOTE_ADDR")
-    if not exam or not hmac.compare_digest(sig, copy_sig(exam_id, serial)):
-        tell(people(OWNER), "A fake QR code was scanned", f"Someone scanned a code that this system never made (exam {exam_id}, copy {serial}).",
-             "/owner/fraud", Notification.Level.URGENT, key=f"scan:fake:{exam_id}:{serial}")
-        return Response({"result": "fake", "message": "This is NOT a genuine copy. The code was not made by the printery."})
+    if exam and hmac.compare_digest(sig, copy_sig(exam_id, serial)):
+        with use_branch(exam.branch_id):  # the exam's branch is told, and its records searched
+            return _verify(request, exam, serial, ip)
+    tell(people(OWNER, level=Notification.Level.URGENT), "A fake QR code was scanned", f"Someone scanned a code that this system never made (exam {exam_id}, copy {serial}).",
+         "/owner/fraud", Notification.Level.URGENT, key=f"scan:fake:{exam_id}:{serial}")
+    return Response({"result": "fake", "message": "This is NOT a genuine copy. The code was not made by the printery."})
+
+
+def _verify(request, exam, serial, ip):
     L = Ledger()
     r = L.receipt_for(exam.id)
     sold = next((v for v in L.visits if v.exam_id == exam.id and serial in (parse_serials(v.serials) or [])), None)
     if r and r.serial_from is not None and not r.serial_from <= serial <= r.serial_to:
         result, message = "extra", "This copy was printed beyond the official count. Please report it to the printery."
-        tell(people(OWNER), f"Extra copy scanned: {exam.name} #{serial}", f"Outside the counted range {r.serial_from}–{r.serial_to}. Copies were printed beyond the count.",
+        tell(people(OWNER, level=Notification.Level.URGENT), f"Extra copy scanned: {exam.name} #{serial}", f"Outside the counted range {r.serial_from}–{r.serial_to}. Copies were printed beyond the count.",
              "/owner/fraud", Notification.Level.URGENT, key=f"scan:extra:{exam.id}:{serial}")
     elif sold:
         result, message = "sold", f"Genuine copy #{serial} of {exam.name}, supplied to {sold.school.name} on {sold.date:%d %b %Y}."
     else:
         result, message = "unsold", f"Genuine copy #{serial} of {exam.name}, but it is not recorded as sold to any school. Please tell the printery where you got it."
-        tell(people(OWNER), f"Unsold copy scanned: {exam.name} #{serial}", "A school or someone else has a copy that no sale records. It may have been sold without being recorded.",
+        tell(people(OWNER, level=Notification.Level.URGENT), f"Unsold copy scanned: {exam.name} #{serial}", "A school or someone else has a copy that no sale records. It may have been sold without being recorded.",
              "/owner/fraud", Notification.Level.URGENT, key=f"scan:unsold:{exam.id}:{serial}")
     CopyScan.objects.create(exam=exam, serial=serial, result=result, ip=ip)
     return Response({"result": result, "message": message, "business": settings.BUSINESS_NAME})

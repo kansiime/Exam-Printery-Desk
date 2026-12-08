@@ -116,6 +116,16 @@ h3 { font-size: 1rem; }
 .offline { background: var(--warn-soft); color: var(--warn); text-align: center; font-size: .85rem; padding: 8px 16px; }
 @media (min-width: 900px) { .offline { margin-left: var(--side-w); } }
 
+/* Super admin: which branch they are working in */
+.branchbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--accent-soft); color: var(--accent); font-size: .85rem; padding: 8px 16px; }
+@media (min-width: 900px) { .branchbar { margin-left: var(--side-w); padding: 8px 28px; } }
+.branchpick { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; color: var(--ink); }
+.branchpick select { width: auto; min-width: 160px; padding: 6px 10px; }
+.branchgrid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.branchgrid .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: .9rem; margin: 10px 0 0; }
+.branchgrid .kv dt { color: var(--muted); }
+.branchgrid .kv dd { margin: 0; font-weight: 600; text-align: right; }
+
 /* ---------- page pieces ---------- */
 .pagehead { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .pagehead h1 { font-size: 1.45rem; }
@@ -294,7 +304,7 @@ a.btnlink:hover { filter: brightness(1.05); }
 .qrlabel b { font-size: 14px; }
 .qrlabel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media print {
-  .side, .topbar, .bottomnav, .noprint, .toast, .offline { display: none !important; }
+  .side, .topbar, .bottomnav, .noprint, .toast, .offline, .branchbar { display: none !important; }
   .content { margin: 0 !important; padding: 0 !important; }
   body { background: #fff; }
   .qrsheet { grid-template-columns: repeat(4, 1fr); padding: 0; gap: 4mm; }

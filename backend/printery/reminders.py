@@ -11,8 +11,9 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import Branch, User
 
+from .branching import ALL, use_branch
 from .models import CashHandover, DayClose, DebtNote, Notification, OwnerHandover
 from .notify import OWNER, SALES, STORE, people, tell
 from .services import Ledger, ugx
@@ -68,16 +69,29 @@ def debtors(L, today):
 
 
 def run_reminders(now=None):
+    """Each branch on its own: its people are reminded, and its manager (or the super admin) told."""
+    ids = list(Branch.objects.filter(is_active=True).values_list("id", flat=True)) or [ALL]
+    sent = 0
+    for b in ids:
+        with use_branch(b):
+            sent += branch_reminders(now)
+    return sent
+
+
+def branch_reminders(now=None):
     now = now or timezone.now()
     local = timezone.localtime(now)
     today = local.date()
     L = Ledger()
     owners = people(OWNER)
+    owners_urgent = people(OWNER, level=URGENT)  # urgent ones reach the super admin too
     store = people(STORE)
     sent = 0
 
     def send(recipients, title, body, link, level, key):
         nonlocal sent
+        if level == URGENT and any(u in owners for u in recipients):
+            recipients = list(recipients) + owners_urgent
         tell(recipients, title, body, link, level, key=key)
         sent += 1
 
@@ -134,7 +148,7 @@ def run_reminders(now=None):
             send([u] + owners, f"{u.display_name} is holding {ugx(st['cash_held'])} cash",
                  f"No cash handed to the store for {hours(now - since) // 24} days. Hand it in today.",
                  "/cash", URGENT, f"rem:cash:{u.id}:{today}")
-    for k in [u for u in L.users.values() if u.role == User.Role.STORE and u.is_active]:
+    for k in L.staff(User.Role.STORE):
         held = L.store_cash(k.id)["held"]
         if held <= 0:
             continue

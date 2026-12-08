@@ -3,7 +3,7 @@ import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, ErrorNote, Feed, Kpi, PageHead, Pill, T, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmt, ugx } from "@/lib/format";
-import { Me, useData } from "@/lib/session";
+import { Me, isBoss, useData } from "@/lib/session";
 
 type Keeper = { id: number; name: string; received: number; handed: number; held: number; unconfirmed: number };
 type Summary = { keepers: Keeper[]; store: { received: number; handed: number; held: number; unconfirmed: number; confirmed: number }; sales: { id: number; name: string; cash_collected: number; handed: number; cash_held: number }[] };
@@ -86,7 +86,7 @@ function CashScreen({ me }: { me: Me }) {
         <Feed empty="No handovers yet." items={(handovers.data ?? []).map((h) => ({
           key: h.id, at: h.created_at,
           text: <><b>{ugx(h.amount)}</b> · {h.method}{h.ref ? " · " + h.ref : ""} {h.confirmed_at ? <Pill cls="p-ready">Confirmed</Pill> : <Pill cls="p-fold">Not confirmed</Pill>}</>,
-          act: <>{me.role === "owner" && !h.confirmed_at && <button type="button" className="ghost" onClick={() => run(() => api(`handovers/${h.id}/confirm`, { body: {} }), "Cash confirmed").then(reload)}>Confirm received</button>}<CancelOrReport type="handover" id={h.id} onDone={reload} /></>,
+          act: <>{isBoss(me) && !h.confirmed_at && <button type="button" className="ghost" onClick={() => run(() => api(`handovers/${h.id}/confirm`, { body: {} }), "Cash confirmed").then(reload)}>Confirm received</button>}<CancelOrReport type="handover" id={h.id} onDone={reload} /></>,
         }))} />
       </section>
       <section className="panel"><h3>Cash received from sales people</h3>

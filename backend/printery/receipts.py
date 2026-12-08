@@ -17,7 +17,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .models import Payment, Visit
-from .permissions import OWNER, SALES, role_of
+from .permissions import SALES, is_boss, role_of
 from .services import Ledger, ugx
 from .whatsapp import intl
 
@@ -131,8 +131,8 @@ def pdf(kind, obj):
 
 def can_see(request, kind, obj):
     r = role_of(request)
-    if r == OWNER:
-        return True
+    if is_boss(request):
+        return True  # load() already kept to the person's branch
     if r == SALES:
         v = obj if kind == "sale" else obj.visit
         return v.sales_id == request.user.id

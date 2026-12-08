@@ -8,10 +8,23 @@ A system for running an exam printery when the owner is not always there. It tra
 
 | Role | Screens | What they do |
 |---|---|---|
-| **Owner** | Overview, Fraud checks, Printing, Store, Debts, Schools, Cash, Team | Posts print orders and prices, creates worker accounts, approves discounts, confirms cash, cancels wrong records, sees everything |
-| **Printer** | Printing | Records the copier meter reading and a photo before and after every job, plus copies printed and spoilt sheets |
-| **Store keeper** | Store, Cash | Folds and counts copies (without seeing the printer's figure), records serial numbers, issues copies to sales people, takes returns, receives cash from sales people and hands it to the owner |
-| **Sales person** | My field, Debts | Accepts issued copies, records each school sale (school, copies, price, payment, delivery note number and photo, serials), collects debts |
+| **Super admin (owner)** | Branches, plus every manager screen | Creates branches and gives each a manager, adds anyone to any branch, works in one branch at a time (picker at the top) or looks at all branches together, gets every urgent warning from every branch |
+| **Branch manager** | Overview, Fraud checks, Printing, Store, Debts, Schools, Cash, Reports, Team, Change history, QR stickers, Pilot week (for their branch only) | Runs one branch: posts print orders and prices, creates the branch's printer, store and sales accounts, approves discounts, confirms cash, cancels wrong records, gets the branch's alerts |
+| **Printer** | Printing, My activity | Records the copier meter reading and a photo before and after every job, plus copies printed and spoilt sheets |
+| **Store keeper** | Store, Cash, My activity | Folds and counts copies (without seeing the printer's figure), records serial numbers, issues copies to sales people, takes returns, receives cash from sales people and hands it to the manager |
+| **Sales person** | My field, Debts, My activity | Accepts issued copies, records each school sale (school, copies, price, payment, delivery note number and photo, serials), collects debts |
+
+### Branches
+- Every record (print orders, printing, store counts, sales, schools, cash, debts, expenses…) belongs to one branch. Managers and workers see and change only their own branch's records, even by guessing a record's number; a store keeper can only issue copies to sales people of their own branch.
+- The super admin picks a branch at the top of the screen to work in it, or **All branches** to see them together (fraud checks then name the branch of each warning). Recording or changing anything needs one branch chosen.
+- A branch's alerts go to its manager. The super admin gets them too when the branch has no manager, and always gets urgent warnings.
+- Closing a branch (Branches → Edit) keeps its records but stops its people signing in.
+- Upgrading a system that already has data: everything recorded so far, and every worker, moves into a new **Main branch**. On a new system, the first branch the super admin adds takes in anything recorded before it.
+
+### Accountability
+- Every record keeps who made it, and every change is kept (old → new value) in **Change history**, filtered by person and kind of record.
+- Every sign-in is recorded, also wrong passwords, with the device and address.
+- Each worker has **My activity**: everything done under their name and each sign-in to their account, so they can spot anything that wasn't them. Managers see everyone in their branch; on **Team**, “See what they did” opens one person's history.
 
 Stock flow: **print order → printed → counted by store → issued → sold or returned**.
 Cash flow: **school → sales person → store keeper → owner (confirmed)**. Mobile money goes straight to the business number and is matched against the owner's statement.
@@ -43,7 +56,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 export DJANGO_DEBUG=1 DJANGO_SECURE_COOKIES=0
 python manage.py migrate
-python manage.py create_demo_team --password choose-a-password   # owner, printer, store, musa, sarah
+python manage.py create_demo_team --password choose-a-password   # owner (super admin), and in "Main branch": manager, printer, store, musa, sarah
 python manage.py runserver 8000
 
 # 3. Frontend (new terminal)
@@ -52,9 +65,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and sign in as `owner`, `printer`, `store`, `musa` or `sarah`.
+Open http://localhost:3000 and sign in as `owner`, `manager`, `printer`, `store`, `musa` or `sarah`.
 
-On the real system, create the owner with `python manage.py createsuperuser`. The owner then creates everyone else on the **Team** screen.
+On the real system, create the owner (super admin) with `python manage.py createsuperuser`. The owner adds branches on **Branches**, and each branch's manager on **Team**; managers then add their own workers.
 
 Tests: `cd backend && python -m pytest` (the full process, every fraud check, offline retries and role permissions).
 
