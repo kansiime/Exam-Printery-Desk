@@ -47,7 +47,8 @@ api = [
     path("day-close/<int:close_id>/confirm/", extras.confirm_close),
     path("exams/<int:exam_id>/close/", extras.close_exam),
     path("exams/<int:exam_id>/qr-codes/", extras.qr_codes),
-    path("verify/<int:exam_id>/<int:serial>/<str:sig>/", extras.verify_copy),
+    path("verify/<int:exam_id>/<int:serial>/<str:sig>/", extras.verify_copy),  # stickers printed before random codes
+    path("verify/c/<str:code>/<int:serial>/<str:sig>/", extras.verify_code),
     path("push/key/", extras.push_key),
     path("push/subscribe/", extras.push_subscribe),
     path("push/unsubscribe/", extras.push_unsubscribe),

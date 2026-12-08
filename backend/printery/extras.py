@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import math
+import uuid
 
 from django.conf import settings
 from django.db import transaction
@@ -156,8 +157,17 @@ def push_unsubscribe(request):
 
 
 # ---------- QR codes on copies ----------
+# New QR links carry the exam's random code (Exam.public_id), not its number, so a copy doesn't show how many
+# exams the printery has made. Links printed before that carry the number and keep working.
 def copy_sig(exam_id, serial):
+    """Signature of an old QR link (exam number)."""
     msg = f"copy:{exam_id}:{serial}".encode()
+    return hmac.new(settings.SECRET_KEY.encode(), msg, hashlib.sha256).hexdigest()[:10]
+
+
+def code_sig(code, serial):
+    """Signature of a QR link with the exam's random code."""
+    msg = f"copy:c:{code}:{serial}".encode()
     return hmac.new(settings.SECRET_KEY.encode(), msg, hashlib.sha256).hexdigest()[:10]
 
 
@@ -175,7 +185,8 @@ def qr_codes(request, exam_id):
         return Response({"detail": "Serial numbers must be whole numbers."}, status=400)
     if hi < lo or hi - lo >= 1000:
         return Response({"detail": "Choose a range of up to 1,000 copies."}, status=400)
-    return Response({"exam": exam.name, "codes": [{"serial": n, "sig": copy_sig(exam.id, n)} for n in range(lo, hi + 1)]})
+    code = exam.public_id.hex
+    return Response({"exam": exam.name, "code": code, "codes": [{"serial": n, "sig": code_sig(code, n)} for n in range(lo, hi + 1)]})
 
 
 class VerifyThrottle(ScopedRateThrottle):
@@ -186,14 +197,34 @@ class VerifyThrottle(ScopedRateThrottle):
 @permission_classes([AllowAny])
 @throttle_classes([VerifyThrottle])
 def verify_copy(request, exam_id, serial, sig):
-    """Public: anyone who scans a copy's QR code sees whether it is genuine and who it was sold to."""
+    """Public: anyone who scans a copy's QR code sees whether it is genuine and who it was sold to.
+    This is the old link with the exam's number; new stickers use verify_code."""
     exam = Exam.all_objects.filter(pk=exam_id).first()
+    ok = exam and hmac.compare_digest(sig, copy_sig(exam_id, serial))
+    return _checked(request, exam if ok else None, serial, f"exam {exam_id}", f"{exam_id}")
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+@throttle_classes([VerifyThrottle])
+def verify_code(request, code, serial, sig):
+    """Public: the same check for a QR link with the exam's random code."""
+    try:
+        public_id = uuid.UUID(hex=code)
+    except ValueError:
+        public_id = None
+    exam = Exam.all_objects.filter(public_id=public_id).first() if public_id else None
+    ok = exam and hmac.compare_digest(sig, code_sig(public_id.hex, serial))
+    return _checked(request, exam if ok else None, serial, f"code {code[:8]}", f"c{code[:32]}")
+
+
+def _checked(request, exam, serial, what, key):
     ip = request.META.get("REMOTE_ADDR")
-    if exam and hmac.compare_digest(sig, copy_sig(exam_id, serial)):
+    if exam:
         with use_branch(exam.branch_id):  # the exam's branch is told, and its records searched
             return _verify(request, exam, serial, ip)
-    tell(people(OWNER, level=Notification.Level.URGENT), "A fake QR code was scanned", f"Someone scanned a code that this system never made (exam {exam_id}, copy {serial}).",
-         "/owner/fraud", Notification.Level.URGENT, key=f"scan:fake:{exam_id}:{serial}")
+    tell(people(OWNER, level=Notification.Level.URGENT), "A fake QR code was scanned", f"Someone scanned a code that this system never made ({what}, copy {serial}).",
+         "/owner/fraud", Notification.Level.URGENT, key=f"scan:fake:{key}:{serial}")
     return Response({"result": "fake", "message": "This is NOT a genuine copy. The code was not made by the printery."})
 
 

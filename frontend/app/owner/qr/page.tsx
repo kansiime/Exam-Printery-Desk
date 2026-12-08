@@ -33,11 +33,11 @@ function Stickers() {
               const q = new URLSearchParams();
               if (f.get("from")) q.set("from", String(f.get("from")));
               if (f.get("to")) q.set("to", String(f.get("to")));
-              const r = await api<{ exam: string; codes: { serial: number; sig: string }[] }>(`exams/${examId}/qr-codes${q.size ? "?" + q : ""}`);
+              const r = await api<{ exam: string; code: string; codes: { serial: number; sig: string }[] }>(`exams/${examId}/qr-codes${q.size ? "?" + q : ""}`);
               const origin = window.location.origin;
               const codes = await Promise.all(r.codes.map(async (c) => ({
                 serial: c.serial,
-                svg: await QRCode.toString(`${origin}/verify?e=${examId}&s=${c.serial}&k=${c.sig}`, { type: "svg", margin: 0, errorCorrectionLevel: "M" }),
+                svg: await QRCode.toString(`${origin}/verify?c=${r.code}&s=${c.serial}&k=${c.sig}`, { type: "svg", margin: 0, errorCorrectionLevel: "M" }),
               })));
               setSheet({ exam: r.exam, codes });
             });
