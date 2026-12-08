@@ -17,7 +17,7 @@ from accounts.models import User
 
 from . import serializers as S
 from .models import (
-    CANCELLABLE, CashHandover, CorrectionRequest, Exam, Issue, Method, MomoLine, OtherPrint, OwnerHandover,
+    CANCELLABLE, CashHandover, CorrectionRequest, Exam, ExamSeries, Issue, Method, MomoLine, OtherPrint, OwnerHandover,
     PaperIssue, Payment, PrintRun, Return, School, SchoolCheck, StockCount, StockCountItem, StoreReceipt, Visit,
 )
 from .branching import ALL, filter_scope, scope, use_branch
@@ -625,11 +625,17 @@ def audit_view(request):
 def store_summary(request):
     L = Ledger()
     exams = []
+    # While a term exam is closing, the store keeper does a final blind count, so they don't see what should be left.
+    closing = set(ExamSeries.objects.filter(closing_started_at__isnull=False, closed_at__isnull=True).values_list("id", flat=True))
+    blind = role_of(request) == STORE
     for e in sorted(L.exams.values(), key=lambda x: x.created_at, reverse=True):
         st = L.exam_stats(e)
         printed = L.print_for(e.id)
-        exams.append({"id": e.id, "name": e.name, "numbered": e.numbered, "counted": st["counted"], "issued": st["issued"],
-                      "returned": st["returned"], "in_store": st["in_store"],
+        hide = blind and e.series_id in closing
+        # (Counted, issued and returned would add up to it, so they are hidden too.)
+        exams.append({"id": e.id, "name": e.name, "numbered": e.numbered, **({"counted": None, "issued": None, "returned": None, "in_store": None}
+                      if hide else {"counted": st["counted"], "issued": st["issued"], "returned": st["returned"], "in_store": st["in_store"]}),
+                      "final_count": hide,
                       # Blind count: the store keeper never sees the printer's figure.
                       "to_count": bool(printed) and st["counted"] is None and not e.closed_at, "closed": bool(e.closed_at),
                       "printed_at": printed.done_at if printed else None})

@@ -16,6 +16,7 @@ from django.db import transaction
 from django.db.models import Max
 from django.http import HttpResponse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
@@ -95,6 +96,7 @@ class SeriesFigures:
         return {"id": s.id, "kind": s.kind, "kind_label": s.get_kind_display(), "term": s.term, "year": s.year, "title": s.title,
                 "lower_price": s.lower_price, "upper_price": s.upper_price, "exam_date": s.exam_date, "note": s.note,
                 "created_at": s.created_at, "orders_count": len({e.order_no for e in self.exams}),
+                "state": "closed" if s.closed_at else "closing" if s.closing_started_at else "open", "closed_at": s.closed_at,
                 "totals": add_up(list(self.figs.values())), "classes": self.by_class()}
 
 
@@ -198,6 +200,8 @@ class SeriesViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Upd
     def order(self, request, pk=None):
         """An extra order during the round, for some classes."""
         series = self.get_object()
+        if series.closed_at:
+            return Response({"detail": f"{series.title} is closed. Reopen it to add an order."}, status=400)
         order = OrderSerializer(data=request.data)
         order.is_valid(raise_exception=True)
         n, made = place_order(series, order.validated_data, request.user)
@@ -304,6 +308,7 @@ def series_workbook(f):
     b.sheet("Store", ["Class", "Order", "Counted by store", "Issued to sales", "Returned", "Sold", "In store now", "With sales people"],
             [[LABEL.get(e.level, e.name), e.order_no] + [f.figs[e.id][k] for k in ("counted", "issued", "returned", "sold", "in_store", "with_sales")]
              for e in f.exams], total=True)
+    term_close_sheets(b, s, L)
     levels = [c["level"] for c in cls]
     level_of = {e.id: e.level for e in f.exams}
 
@@ -357,6 +362,34 @@ def series_workbook(f):
             [[v.date, v.school.name, LABEL.get(level_of[v.exam_id], ""), exams[v.exam_id].order_no, L.name(v.sales_id), v.copies, v.price,
               L.visit_value(v), f.paid(v), L.visit_debt(v), v.note_no, v.serials] for v in sorted(f.visits, key=lambda v: (v.date, v.id))])
     return b.wb
+
+
+def term_close_sheets(b, s, L):
+    """Close of term: every copy from printer to store to schools, and what still stops it closing."""
+    from .term_close import term_check
+    r = s.close_report if s.closed_at and s.close_report else term_check(s, L)
+    when_ = lambda x: timezone.localtime(parse_datetime(x) if isinstance(x, str) else x).strftime("%d %b %Y %H:%M")  # noqa: E731
+    if s.closed_at:
+        note = f"Closed on {when_(s.closed_at)} by {r.get('closed_by', '')}." + (f" Note: {s.close_note}" if s.close_note else "")
+    elif s.closing_started_at:
+        note = f"Closing since {when_(s.closing_started_at)}: {len(r['blockers'])} thing(s) still to do before it can close."
+    else:
+        note = "Still open. Start closing on the Term exams screen when the term's selling is done."
+    b.sheet("Term close", ["Class", "Order", "Copies ordered", "Printed", "Printed by", "Counted by store", "Counted by",
+                           "Lost between printer and store", "Sold", "With sales people", "Should be left in store",
+                           "Final count of copies left", "Final count by", "Missing from store"],
+            [[x["label"].split(" (order")[0], x["order_no"], x["ordered"], x["printed"], x["printer"], x["counted"], x["counted_by"],
+              x["lost_before_store"], x["sold"], x["with_sales"], x["leftover_expected"],
+              x["leftover_counted"] if x["leftover_counted"] is not None else "Not counted", x["leftover_counted_by"], x["missing_in_store"]]
+             for x in r["rows"]], total=True, note=note)
+    items = [["Must be done", x["what"], x["who"], x["detail"]] for x in r["blockers"]]
+    items += [["Copies not accounted for" + (" (accepted)" if s.closed_at else ""), g["what"], ", ".join(g["people"]), g["detail"]] for g in r["gaps"]]
+    items += [["School still owes", f"{d['school']}: {d['class']}", d["sold_by"], f"Owes UGX {d['owes']:,}" + (f", promised by {d['due']}" if d["due"] else "")]
+              for d in r["debts"]]
+    if not items:
+        items = [["Nothing", "Every copy and every shilling is accounted for", "", ""]]
+    b.sheet("Close checklist", ["Type", "What", "Who", "Detail"], items,
+            note="What stops this exam closing, copies not accounted for (named against the people involved), and debts carried forward")
 
 
 def compare_workbook(all_figs):

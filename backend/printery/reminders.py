@@ -14,7 +14,7 @@ from django.utils import timezone
 from accounts.models import Branch, User
 
 from .branching import ALL, use_branch
-from .models import CashHandover, DayClose, DebtNote, Notification, OwnerHandover
+from .models import CashHandover, DayClose, DebtNote, ExamSeries, Notification, OwnerHandover
 from .notify import OWNER, SALES, STORE, people, tell
 from .services import Ledger, ugx
 from .whatsapp import send_debt_reminder, whatsapp_enabled
@@ -195,13 +195,36 @@ def branch_reminders(now=None):
 
     # 7. Exams long past their date with copies still out
     for exam in L.exams.values():
-        if exam.closed_at or not exam.exam_date or exam.exam_date > today - timedelta(days=7):
-            continue
+        if exam.closed_at or exam.series_id or not exam.exam_date or exam.exam_date > today - timedelta(days=7):
+            continue  # term exams close as a whole (8)
         st = L.exam_stats(exam)
         if st["with_sales"] > 0 or st["in_store"] > 0:
             send(owners, f"Close {exam.name}?", f"The exam was on {exam.exam_date:%d %b}. {st['in_store']:,} copies in store, "
                  f"{st['with_sales']:,} with sales people. Collect them, then close the exam to lock its records.",
                  "/owner", ACTION, f"rem:examclose:{exam.id}")
+
+    # 8. Term exams: past their date and not closing yet; closing but stuck for a day or more (daily, saying what is left)
+    from .term_close import term_check
+    for series in ExamSeries.objects.filter(closed_at__isnull=True):
+        if not series.closing_started_at:
+            if series.exam_date and series.exam_date <= today - timedelta(days=14):
+                send(owners, f"Close {series.title}?", f"The exam was on {series.exam_date:%d %b}. Start closing on the Term exams screen "
+                     "so every copy and every shilling is accounted for.", "/owner/series", ACTION, f"rem:termclose:{series.id}")
+            continue
+        if now - series.closing_started_at < 24 * H:
+            continue
+        check = term_check(series, L)
+        if check["blockers"]:
+            todo = "; ".join(f"{b['what']} ({b['who']})" for b in check["blockers"][:3])
+            more = len(check["blockers"]) - 3
+            send(owners, f"{series.title} is still not closed", todo + (f"; and {more} more." if more > 0 else "."),
+                 "/owner/series", ACTION, f"rem:termclosing:{series.id}:{today}")
+            if any("final count" in b["what"] for b in check["blockers"]):
+                send(store, f"Final count for {series.title} is not finished", "Count the copies left of each class on the Store screen.",
+                     "/store", ACTION, f"rem:termcount:{series.id}:{today}")
+        else:
+            send(owners, f"{series.title} is ready to close", "Everything is accounted for. Close it on the Term exams screen.",
+                 "/owner/series", ACTION, f"rem:termready:{series.id}")
     return sent
 
 

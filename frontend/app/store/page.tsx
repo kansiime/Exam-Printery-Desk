@@ -4,24 +4,27 @@ import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, EmptyCard, ErrorNote, Feed, PageHead, Pill, T, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
-import { useData } from "@/lib/session";
+import { type Me, useData } from "@/lib/session";
 import { DayClosesToConfirm } from "@/components/DayClose";
 
-type StoreExam = { id: number; name: string; numbered: boolean; counted: number | null; issued: number; returned: number; in_store: number; to_count: boolean; printed_at: string | null };
+type StoreExam = { id: number; name: string; numbered: boolean; counted: number | null; issued: number | null; returned: number | null; in_store: number | null;
+  final_count?: boolean; to_count: boolean; printed_at: string | null };
+type Closing = { id: number; title: string; exams: { exam: number; label: string; state: "to_count" | "count_again" | "done"; counted_by: string }[] }[];
 type Summary = { printing: { exam: string; started_at: string; printer: string }[]; exams: StoreExam[]; sales: { id: number; name: string; cash_held: number; holding: Record<string, number> }[] };
 type Move = { id: number; exam_name: string; sales_name: string; qty: number; serials: string; created_at: string; accepted_at?: string | null; sales_count?: number | null; disputed?: boolean };
 type Receipt = { id: number; exam_name: string; qty: number; serial_from: number | null; serial_to: number | null; created_at: string };
 
 export default function StorePage() {
-  return <Shell allow={["store", "owner"]}>{() => <Store />}</Shell>;
+  return <Shell allow={["store", "owner"]}>{(me) => <Store me={me} />}</Shell>;
 }
 
-function Store() {
+function Store({ me }: { me: Me }) {
   const sum = useData<Summary>("summary/store");
+  const closing = useData<Closing>(me.role === "store" ? "leftover-counts" : null);
   const issues = useData<Move[]>("issues");
   const returns = useData<Move[]>("returns");
   const receipts = useData<Receipt[]>("receipts");
-  const reload = () => { sum.reload(); issues.reload(); returns.reload(); receipts.reload(); };
+  const reload = () => { sum.reload(); issues.reload(); returns.reload(); receipts.reload(); closing.reload(); };
   const exams = sum.data?.exams ?? [];
   const sales = sum.data?.sales ?? [];
   const moves = [
@@ -45,8 +48,9 @@ function Store() {
           </div>
         )}
       </section>
+      {(closing.data ?? []).map((c) => <FinalCount key={c.id} c={c} onDone={reload} />)}
       <div className="split">
-        <IssueForm exams={exams.filter((e) => e.in_store > 0)} sales={sales} onDone={reload} />
+        <IssueForm exams={exams.filter((e) => e.final_count || (e.in_store ?? 0) > 0)} sales={sales} onDone={reload} />
         <ReturnForm exams={exams} sales={sales} onDone={reload} />
       </div>
       <DayClosesToConfirm />
@@ -58,11 +62,48 @@ function Store() {
             { label: "Counted", cell: (e) => fmt(e.counted) },
             { label: "Issued", cell: (e) => fmt(e.issued) },
             { label: "Returned", cell: (e) => fmt(e.returned) },
-            { label: "In store", cell: (e) => <b>{fmt(e.in_store)}</b>, bad: (e) => e.in_store < 0 },
+            { label: "In store", cell: (e) => e.final_count ? <span className="mini">Final count: count what is there</span> : <b>{fmt(e.in_store)}</b>, bad: (e) => (e.in_store ?? 0) < 0 },
           ]} />
       </section>
       <section className="panel"><h3>Recent store movements</h3><Feed items={moves} empty="Counts, issues and returns appear here." /></section>
     </>
+  );
+}
+
+/** Close of term: count the copies left of each class without seeing what the records say. */
+function FinalCount({ c, onDone }: { c: Closing[number]; onDone: () => void }) {
+  const { busy, run } = useAction();
+  const [note, setNote] = useState<Record<number, string>>({});
+  const left = c.exams.filter((e) => e.state !== "done").length;
+  return (
+    <section className="ticket">
+      <div className="head">
+        <div className="t"><div className="no">CLOSING THE TERM EXAM</div><h3>Final count: {c.title}</h3>
+          <p className="sub">Count the copies of each class left in the store and enter what you find. You don&apos;t see the records&apos; number: count what is really there.</p></div>
+        <Pill cls={left ? "p-fold" : "p-ready"}>{left ? `${left} to count` : "All counted"}</Pill>
+      </div>
+      {c.exams.map((e) => (
+        <form key={e.exam} className="row" onSubmit={async (ev) => {
+          ev.preventDefault();
+          const form = ev.currentTarget, f = new FormData(form);
+          let res: { matched: boolean; detail?: string } | null = null;
+          const ok = await run(async () => { res = await api("leftover-counts", { body: { exam: e.exam, counted: Number(f.get("counted")) } }); });
+          if (ok && res) {
+            const r: { matched: boolean; detail?: string } = res;
+            setNote((n) => ({ ...n, [e.exam]: r.matched ? "Counted. It matches." : r.detail ?? "It doesn't match. Count again." }));
+            form.reset();
+            onDone();
+          }
+        }}>
+          <b className="grow">{e.label}</b>
+          {e.state === "done" ? <Pill cls="p-ready">Counted{e.counted_by ? ` by ${e.counted_by}` : ""}</Pill>
+            : e.state === "count_again" ? <Pill cls="p-bad">Copies moved since the count: count again</Pill> : <Pill cls="p-fold">To count</Pill>}
+          <input name="counted" type="number" min={0} inputMode="numeric" required placeholder="Copies left" style={{ width: 130 }} />
+          <button disabled={busy}><T>{e.state === "done" ? "Count again" : "Save count"}</T></button>
+          {note[e.exam] && <span className="mini" style={{ flexBasis: "100%" }}>{note[e.exam]}</span>}
+        </form>
+      ))}
+    </section>
   );
 }
 
@@ -98,7 +139,7 @@ function IssueForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summar
         const ok = await run(() => api("issues", { body: { exam: Number(f.get("exam")), sales: Number(f.get("sales")), qty: Number(f.get("qty")), serials: f.get("serials") || "" } }), "Copies issued");
         if (ok) { form.reset(); onDone(); }
       }}>
-        <label>Exam<select name="exam" required>{exams.map((e) => <option key={e.id} value={e.id}>{e.name} ({fmt(e.in_store)} in store)</option>)}</select></label>
+        <label>Exam<select name="exam" required>{exams.map((e) => <option key={e.id} value={e.id}>{e.name}{e.final_count ? "" : ` (${fmt(e.in_store)} in store)`}</option>)}</select></label>
         <label>Sales person<select name="sales" required>{sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Copies<input name="qty" type="number" min={1} inputMode="numeric" required /></label>
         <label>Serial numbers given (numbered exams)<input name="serials" placeholder="e.g. 001-040" /></label>

@@ -17,7 +17,16 @@ type Figures = { ordered: number; printed: number; pages_printed: number; sheets
   returned: number; sold: number; in_store: number; with_sales: number; value: number; collected: number; debt: number };
 type ClassRow = Figures & { level: string; label: string; band: string; orders: number; price: number };
 type Series = { id: number; kind: string; kind_label: string; term: number; year: number; title: string; lower_price: number; upper_price: number;
-  exam_date: string | null; note: string; created_at: string; orders_count: number; totals: Figures; classes: ClassRow[] };
+  exam_date: string | null; note: string; created_at: string; orders_count: number; totals: Figures; classes: ClassRow[];
+  state: "open" | "closing" | "closed"; closed_at: string | null };
+type Check = { state: "open" | "closing" | "closed"; title: string; ready: boolean; closing_started_at: string | null; closing_started_by: string;
+  closed_at: string | null; closed_by: string; close_note: string;
+  blockers: { what: string; who: string; detail: string; link: string }[];
+  gaps: { what: string; copies: number; people: string[]; detail: string }[];
+  copies: { ordered: number; printed: number; counted: number; lost_before_store: number; sold: number; with_sales: number;
+    leftover_expected: number; leftover_counted: number; missing_in_store: number };
+  money: { value: number; collected: number; debt: number };
+  debts: { school: string; class: string; owes: number; due: string | null; sold_by: string }[] };
 type Detail = Series & { orders: { order_no: number; created_at: string; by: string; totals: Figures;
   exams: (Figures & { id: number; level: string; label: string; pages: number; price: number; status: string })[] }[] };
 type Line = { level: string; qty: number; pages: number };
@@ -124,7 +133,7 @@ function NewSeries({ onDone }: { onDone: () => void }) {
 }
 
 function SeriesCard({ s, onSaved }: { s: Series; onSaved: () => void }) {
-  const [open, setOpen] = useState<"" | "order" | "prices" | "orders">("");
+  const [open, setOpen] = useState<"" | "order" | "prices" | "orders" | "close">("");
   const toast = useToast();
   const t = s.totals;
   const toggle = (k: typeof open) => setOpen((o) => (o === k ? "" : k));
@@ -136,7 +145,8 @@ function SeriesCard({ s, onSaved }: { s: Series; onSaved: () => void }) {
           <h3>{s.title}</h3>
           <p className="sub">Baby class to P.3: {ugx(s.lower_price)} · P.4 to P.7: {ugx(s.upper_price)}{s.exam_date ? ` · exam ${when(s.exam_date)}` : ""}</p>
         </div>
-        <Pill cls={t.printed >= t.ordered ? "p-ready" : t.printed ? "p-fold" : "p-done"}>{t.printed >= t.ordered ? "All printed" : t.printed ? "Printing" : "To print"}</Pill>
+        {s.state === "closed" ? <Pill cls="p-done">Closed</Pill> : s.state === "closing" ? <Pill cls="p-fold">Closing</Pill>
+          : <Pill cls={t.printed >= t.ordered ? "p-ready" : t.printed ? "p-fold" : "p-done"}>{t.printed >= t.ordered ? "All printed" : t.printed ? "Printing" : "To print"}</Pill>}
       </div>
       <p className="mini" style={{ margin: 0 }}>
         <b>{fmt(t.printed)}</b> of {fmt(t.ordered)} copies printed · {fmt(t.pages_printed)} pages · {fmt(t.sheets)} sheets of paper · {fmt(t.spoilt)} spoilt ·
@@ -155,10 +165,13 @@ function SeriesCard({ s, onSaved }: { s: Series; onSaved: () => void }) {
         ]} />
       <div className="row">
         <button type="button" onClick={() => download(`series/${s.id}/excel`, `${s.title}.xlsx`).catch((e) => toast(e.message))}>Download Excel</button>
-        <button type="button" className="ghost" onClick={() => toggle("order")}>{open === "order" ? "Close" : "Add an extra order"}</button>
+        {s.state !== "closed" && <button type="button" className="ghost" onClick={() => toggle("order")}>{open === "order" ? "Close" : "Add an extra order"}</button>}
         <button type="button" className="ghost" onClick={() => toggle("orders")}>{open === "orders" ? "Close" : "See each order"}</button>
-        <button type="button" className="ghost" onClick={() => toggle("prices")}>{open === "prices" ? "Close" : "Change prices"}</button>
+        {s.state !== "closed" && <button type="button" className="ghost" onClick={() => toggle("prices")}>{open === "prices" ? "Close" : "Change prices"}</button>}
+        <button type="button" className={s.state === "closing" ? "" : "ghost"} onClick={() => toggle("close")}>
+          {open === "close" ? "Hide" : s.state === "closed" ? "Close-of-term report" : s.state === "closing" ? "Finish closing" : "Close this term exam"}</button>
       </div>
+      {open === "close" && <CloseTerm id={s.id} onChanged={onSaved} />}
       {open === "order" && <ExtraOrder s={s} onDone={() => { setOpen(""); onSaved(); }} />}
       {open === "prices" && <Prices s={s} onDone={() => { setOpen(""); onSaved(); }} />}
       {open === "orders" && <Orders id={s.id} />}
@@ -232,5 +245,83 @@ function Orders({ id }: { id: number }) {
         </div>
       ))}
     </>
+  );
+}
+
+/** Close of term: every copy and every shilling accounted for, each gap named against a person. */
+function CloseTerm({ id, onChanged }: { id: number; onChanged: () => void }) {
+  const d = useData<Check>(`series/${id}/close`);
+  const { busy, run } = useAction();
+  const [accept, setAccept] = useState(false);
+  const c = d.data;
+  if (!c) return <p className="mini">{d.error || "Checking…"}</p>;
+  const act = async (body: Record<string, unknown>, ok: string) => {
+    if (await run(() => api(`series/${id}/close`, { body }), ok)) { d.reload(); onChanged(); }
+  };
+  const k = c.copies;
+  return (
+    <div className="panel">
+      {c.state === "open" && <>
+        <h3>Close this term exam</h3>
+        <p className="mini">When selling is done, start closing. Store keepers are asked to count the copies left of every class without seeing the records&apos;
+          number, and sales people are told to return their copies and hand over all cash. It closes only when everything is accounted for.</p>
+        <button disabled={busy} onClick={() => act({ action: "start" }, "Closing started. The store and sales people have been told.")}>Start closing</button>
+      </>}
+      {c.state === "closed" && <>
+        <h3>Closed {when(c.closed_at)} by {c.closed_by}</h3>
+        {c.close_note && <p className="mini" style={{ whiteSpace: "pre-line" }}>{c.close_note}</p>}
+      </>}
+      {c.state === "closing" && <h3>Closing since {when(c.closing_started_at)} {c.closing_started_by ? `(started by ${c.closing_started_by})` : ""}</h3>}
+
+      {c.state !== "open" && <>
+        <p className="mini" style={{ margin: 0 }}>
+          Printed <b>{fmt(k.printed)}</b> · store counted <b>{fmt(k.counted)}</b>{k.lost_before_store ? <> · <b className="bad">{fmt(k.lost_before_store)}</b> lost before the store</> : null}
+          {" "}· sold <b>{fmt(k.sold)}</b> · with sales people <b>{fmt(k.with_sales)}</b> · left in store: should be <b>{fmt(k.leftover_expected)}</b>, counted <b>{fmt(k.leftover_counted)}</b>
+          {k.missing_in_store ? <> · <b className="bad">{fmt(k.missing_in_store)}</b> missing from the store</> : null}
+          {" "}· value {ugx(c.money.value)} · collected {ugx(c.money.collected)} · schools owe {ugx(c.money.debt)}
+        </p>
+        {c.state === "closing" && (c.blockers.length ? <>
+          <h4 style={{ margin: "10px 0 4px" }}>Still to do before it can close ({c.blockers.length})</h4>
+          <DataTable rows={c.blockers} rowKey={(b) => b.what} empty=""
+            columns={[{ label: "What", cell: (b) => <b>{b.what}</b> }, { label: "Who must act", cell: (b) => b.who }, { label: "What to do", cell: (b) => b.detail }]} />
+        </> : <p><Pill cls="p-ready">Everything is done</Pill></p>)}
+        {!!c.gaps.length && <>
+          <h4 style={{ margin: "10px 0 4px" }}>Copies not accounted for{c.state === "closed" ? " (accepted)" : ""}</h4>
+          <DataTable rows={c.gaps} rowKey={(g) => g.what} empty=""
+            columns={[{ label: "Where", cell: (g) => <b>{g.what}</b> }, { label: "Copies", cell: (g) => fmt(g.copies) },
+              { label: "People involved", cell: (g) => g.people.join(", ") }]} />
+        </>}
+        {!!c.debts.length && <Disclosure title={`Debts carried forward: ${c.debts.length} unpaid sale${c.debts.length > 1 ? "s" : ""}`} sub="Closing doesn't cancel debts. Schools can still pay." icon="receipt">
+          <DataTable rows={c.debts} rowKey={(x) => `${x.school}-${x.class}-${x.owes}`} empty=""
+            columns={[{ label: "School", cell: (x) => <b>{x.school}</b> }, { label: "Class", cell: (x) => x.class }, { label: "Owes", cell: (x) => ugx(x.owes) },
+              { label: "Promised by", cell: (x) => (x.due ? when(x.due) : "") }, { label: "Sold by", cell: (x) => x.sold_by }]} />
+        </Disclosure>}
+      </>}
+
+      {c.state === "closing" && c.ready && (
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          const note = String(new FormData(e.currentTarget).get("note") || "");
+          act({ action: "close", note, accept_gaps: accept }, `${c.title} is closed`);
+        }}>
+          <label>{c.gaps.length ? "What happened to the missing copies? (required)" : "Note (optional)"}
+            <textarea name="note" rows={2} minLength={c.gaps.length ? 10 : 0} required={!!c.gaps.length} /></label>
+          {!!c.gaps.length && <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} style={{ width: "auto" }} />
+            I accept these gaps. They stay recorded against the people named.</label>}
+          <div><button disabled={busy || (!!c.gaps.length && !accept)}>Close {c.title}</button></div>
+          <p className="mini">Closing locks every class and order of this exam: no more printing, issuing or selling. Debts can still be paid.</p>
+        </form>
+      )}
+      {c.state === "closing" && <div><button type="button" className="ghost" onClick={() => d.reload()}>Check again</button></div>}
+      {c.state === "closed" && (
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          act({ action: "reopen", note: String(new FormData(e.currentTarget).get("note") || "") }, "Reopened");
+        }}>
+          <label>Reopen it (say why)<input name="note" minLength={10} required placeholder="e.g. a school returned unused copies" /></label>
+          <div><button className="ghost" disabled={busy}>Reopen</button></div>
+        </form>
+      )}
+    </div>
   );
 }

@@ -111,6 +111,14 @@ class ExamSeries(Cancellable):
     upper_price = models.PositiveIntegerField(help_text="Price per copy for P.4 to P.7 (UGX)")
     exam_date = models.DateField(null=True, blank=True)
     note = models.CharField(max_length=300, blank=True)
+    # Close of term: closing starts (store does a final blind count, sales people return copies and cash),
+    # then the exam closes once every copy and every shilling is accounted for.
+    closing_started_at = models.DateTimeField(null=True, blank=True)
+    closing_started_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    close_note = models.TextField(blank=True, help_text="Why any gaps were accepted, or why it was reopened")
+    close_report = models.JSONField(default=dict, blank=True, help_text="The close-of-term check as it stood when closed")
     history = HistoricalRecords()
 
     @property
@@ -324,6 +332,21 @@ class PaperIssue(Cancellable):
     @property
     def sheets(self):
         return self.reams * self.sheets_per_ream
+
+
+class LeftoverCount(Cancellable):
+    """The store keeper's final count of copies left in the store when a term exam closes.
+    They count blind: the system's figure is frozen in `expected` and never shown to them."""
+
+    exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="leftover_counts")
+    counted = models.PositiveIntegerField()
+    expected = models.IntegerField()
+    history = HistoricalRecords()
+
+    PARENTS = ("exam",)
+
+    class Meta(Cancellable.Meta):
+        ordering = ["-created_at"]
 
 
 class StockCount(Cancellable):

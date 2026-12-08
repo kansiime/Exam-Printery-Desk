@@ -74,7 +74,7 @@ def test_excel_shows_papers_printed_by_class_order_school_and_seller(api, team):
     res = api["owner"].get(f"/api/series/{sid}/excel/")
     assert res.status_code == 200 and "BOT-Term-1-2027.xlsx" in res["Content-Disposition"]
     wb = load_workbook(io.BytesIO(res.content))
-    assert wb.sheetnames == ["Summary", "By class", "By price band", "By order", "Printing jobs", "Store", "Schools", "Sales people",
+    assert wb.sheetnames == ["Summary", "By class", "By price band", "By order", "Printing jobs", "Store", "Term close", "Close checklist", "Schools", "Sales people",
                              "Debts", "Copies with sales people", "Sales"]
     by_class = [r for r in wb["By class"].iter_rows(values_only=True)]
     head = by_class[0]
