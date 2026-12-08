@@ -4,6 +4,9 @@ Each branch has its own prices: BOT, MOT, EOT and other exams by class (mocks, t
 to P.3 and for P.4 to P.7, and one price for any exam that isn't for a class. The branch manager sets their branch's; the super admin sets any branch's (every branch shows when they
 look at all branches). New orders take these prices. A term exam that is already running keeps its own prices,
 which can still be changed for that exam alone on the Term exams screen. Every change is kept in Change history.
+
+The branch's copiers are listed here too, so printers pick a copier instead of typing its name (the meter checks
+are per copier, and "Main copier" and "main copier 1" would be two machines).
 """
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import BasePermission
@@ -13,7 +16,7 @@ from accounts.models import Branch
 
 from .branching import ALL, scope
 from .models import BranchSettings
-from .permissions import is_admin, is_boss
+from .permissions import OWNER, PRINTER, is_admin, is_boss, roles
 
 FIELDS = ["bot_lower", "bot_upper", "mot_lower", "mot_upper", "eot_lower", "eot_upper", "oth_lower", "oth_upper", "other_price"]
 MAX_PRICE = 1_000_000
@@ -42,8 +45,42 @@ def other_price(branch_id=None):
     return st.other_price
 
 
+DEFAULT_COPIER = "Main copier"
+MAX_COPIERS = 20
+
+
+def copiers(branch_id=None):
+    """The branch's copier names (at least one)."""
+    st = settings_for(branch_id) if branch_id is not None else current()
+    return list(st.copiers or []) or [DEFAULT_COPIER]
+
+
+def copier_name(name, branch_id=None):
+    """The listed copier matching `name` (case and spaces ignored), or None."""
+    want = " ".join(str(name or "").split()).lower()
+    return next((c for c in copiers(branch_id) if c.lower() == want), None)
+
+
+def clean_copiers(value):
+    if isinstance(value, str):
+        value = value.splitlines()
+    if not isinstance(value, list):
+        return None, "Send a list of copier names."
+    out = []
+    for v in value:
+        v = " ".join(str(v or "").split())[:60]
+        if v and v.lower() not in [o.lower() for o in out]:
+            out.append(v)
+    if not out:
+        return None, "Keep at least one copier."
+    if len(out) > MAX_COPIERS:
+        return None, f"At most {MAX_COPIERS} copiers."
+    return out, None
+
+
 def row(st):
     return {"branch": st.branch_id, "branch_name": st.branch.name if st.branch else "", **{f: getattr(st, f) for f in FIELDS},
+            "copiers": list(st.copiers or []) or [DEFAULT_COPIER],
             "updated_at": st.updated_at, "updated_by": st.updated_by.display_name if st.updated_by else "",
             "missing": [f for f in FIELDS if getattr(st, f) is None]}
 
@@ -77,6 +114,12 @@ def branch_settings(request):
             return Response({"branch": "You can only change the settings of a branch you run."}, status=400)
     st = settings_for(branch_id)
     errors = {}
+    if "copiers" in request.data:
+        names, err = clean_copiers(request.data.get("copiers"))
+        if err:
+            errors["copiers"] = err
+        else:
+            st.copiers = names
     for f in FIELDS:
         if f not in request.data:
             continue
@@ -98,3 +141,17 @@ def branch_settings(request):
     st.updated_by = request.user
     st.save()
     return Response(row(st))
+
+
+@api_view(["GET"])
+@permission_classes([roles(OWNER, PRINTER)])
+def copier_list(request):
+    """The copiers a printer can pick, with the job running on each (a copier runs one job at a time)."""
+    from .models import PrintRun
+    s = scope()
+    branch_id = None if s == ALL else s
+    busy = {}
+    for r in PrintRun.objects.filter(done_at__isnull=True).select_related("exam", "created_by"):
+        busy.setdefault(r.machine.lower(), {"by": r.created_by.display_name if r.created_by else "", "exam": r.exam.name,
+                                            "run": r.id, "started_at": r.started_at})
+    return Response([{"name": c, "busy": busy.get(c.lower())} for c in copiers(branch_id)])

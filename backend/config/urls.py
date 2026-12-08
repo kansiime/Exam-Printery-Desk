@@ -64,6 +64,7 @@ api = [
     path("printer-report/", printer_report.printer_report_file),
     path("manager-report/", manager_report.manager_report_file),
     path("settings/", branch_settings.branch_settings),
+    path("copiers/", branch_settings.copier_list),
     path("weekly-reports/", weekly.weekly_reports),
     path("weekly-reports/send-now/", weekly.weekly_send_now),
     path("weekly-reports/<int:report_id>/file/", weekly.weekly_report_file),
