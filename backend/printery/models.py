@@ -579,3 +579,23 @@ class WhatsAppMessage(models.Model):
     status = models.CharField(max_length=10)  # sent, failed
     error = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class WeeklyReport(models.Model):
+    """A person's report for one week (Monday to Sunday), made and sent automatically every Monday morning.
+    The PDF is kept so it can be opened again; it is only served through the API, never as a public file."""
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="weekly_reports")
+    branch = models.ForeignKey("accounts.Branch", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    kind = models.CharField(max_length=10)  # sales, store, printer, manager, admin
+    start = models.DateField()
+    end = models.DateField()
+    title = models.CharField(max_length=200)
+    file = models.FileField(upload_to="weekly/%Y/%m/")
+    created_at = models.DateTimeField(auto_now_add=True)
+    emailed_to = models.CharField(max_length=254, blank=True)
+    email_error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-start", "user__first_name"]
+        constraints = [models.UniqueConstraint(fields=["user", "start"], name="one_weekly_report_per_person")]

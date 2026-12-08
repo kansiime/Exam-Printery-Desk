@@ -175,6 +175,19 @@ OWNER_PHONE = env("OWNER_PHONE", "")
 # Urgent alerts also go to the super admin by SMS (their phone on Team, else OWNER_PHONE). Set to 0 to stop.
 ADMIN_URGENT_SMS = env("ADMIN_URGENT_SMS", "1") not in ("0", "false", "False", "")
 SMS_WEBHOOK_TOKEN = env("SMS_WEBHOOK_TOKEN", "")
+
+# Weekly reports: every Monday (day 0) from 7am Kampala time, each person's report for last week is made, kept and sent.
+WEEKLY_REPORTS = env("WEEKLY_REPORTS", "1") not in ("0", "false", "False", "")
+WEEKLY_REPORT_DAY = int(env("WEEKLY_REPORT_DAY", "0"))  # 0 Monday … 6 Sunday
+WEEKLY_REPORT_HOUR = int(env("WEEKLY_REPORT_HOUR", "7"))
+# Email (optional): set EMAIL_HOST and the reports are also emailed as a PDF to everyone with an email address on Team.
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env("EMAIL_USE_TLS", "1") not in ("0", "false", "False", "")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "reports@localhost")
+EMAIL_TIMEOUT = 30
 MOMO_WEBHOOK_TOKEN = env("MOMO_WEBHOOK_TOKEN", "")
 
 # WhatsApp Business Cloud API for automatic debt reminders (optional; see printery/whatsapp.py)

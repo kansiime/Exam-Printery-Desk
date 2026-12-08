@@ -7,7 +7,7 @@ import { ROLE_LABEL, when } from "@/lib/format";
 import { BranchRef, Me, chosenBranch, isAdmin, useData } from "@/lib/session";
 
 type User = {
-  id: number; username: string; first_name: string; last_name: string; name: string; role: string; phone: string; is_active: boolean;
+  id: number; username: string; first_name: string; last_name: string; name: string; role: string; phone: string; email: string; is_active: boolean;
   commission_percent: string; locked_until: string | null; branch: number | null; branch_name: string; last_sign_in: string | null;
 };
 
@@ -55,7 +55,7 @@ function Team({ me }: { me: Me }) {
         <form onSubmit={async (e) => {
           e.preventDefault();
           const form = e.currentTarget, f = new FormData(form);
-          const body: Record<string, unknown> = { username: f.get("username"), first_name: f.get("first_name"), last_name: f.get("last_name"), phone: f.get("phone"), role: f.get("role"), password: f.get("password") };
+          const body: Record<string, unknown> = { username: f.get("username"), first_name: f.get("first_name"), last_name: f.get("last_name"), phone: f.get("phone"), email: f.get("email") || "", role: f.get("role"), password: f.get("password") };
           if (askBranch && f.get("role") !== "owner") body.branch = Number(f.get("branch"));
           const ok = await run(() => api("users", { body }), "Account created. Give them the username and password.");
           if (ok) { form.reset(); users.reload(); }
@@ -66,6 +66,7 @@ function Team({ me }: { me: Me }) {
             <label>Job<span>{roleSelect(me)}</span></label>
             {askBranch && <label>Branch<span>{branchSelect(me.branches, here?.id)}</span></label>}
             <label>Phone<input name="phone" type="tel" inputMode="tel" placeholder="07…" /></label>
+            <label>Email (optional, for weekly reports)<input name="email" type="email" inputMode="email" placeholder="name@example.com" /></label>
             <label>Username<input name="username" required autoCapitalize="none" placeholder="e.g. musa" /></label>
             <label>Starting password<input name="password" required minLength={8} placeholder="8+ characters" /></label>
           </div>
@@ -94,7 +95,7 @@ function Member({ me, user: u, onSaved }: { me: Me; user: User; onSaved: () => v
     <div className="ticket">
       <div className="head" style={{ alignItems: "center" }}>
         <span className="avatar" aria-hidden="true">{initials.toUpperCase()}</span>
-        <div className="t"><h3>{u.name}</h3><p className="sub">{ROLE_LABEL[u.role]}{u.branch_name ? ` at ${u.branch_name}` : ""} · username <b>{u.username}</b>{u.phone ? ` · ${u.phone}` : ""}{Number(u.commission_percent) ? ` · ${Number(u.commission_percent)}% commission` : ""}<br />
+        <div className="t"><h3>{u.name}</h3><p className="sub">{ROLE_LABEL[u.role]}{u.branch_name ? ` at ${u.branch_name}` : ""} · username <b>{u.username}</b>{u.phone ? ` · ${u.phone}` : ""}{u.email ? ` · ${u.email}` : ""}{Number(u.commission_percent) ? ` · ${Number(u.commission_percent)}% commission` : ""}<br />
           <span className="mini">{u.last_sign_in ? `Last signed in ${when(u.last_sign_in)}` : "Has never signed in"} · <a href={`/owner/history?person=${u.id}`}>See what they did</a></span></p></div>
         {!u.is_active && <Pill cls="p-done">Switched off</Pill>}
         {u.locked_until && new Date(u.locked_until) > new Date() && <>
@@ -108,7 +109,7 @@ function Member({ me, user: u, onSaved }: { me: Me; user: User; onSaved: () => v
         <form onSubmit={async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          const body: Record<string, unknown> = { first_name: f.get("first_name"), last_name: f.get("last_name"), phone: f.get("phone"), role: f.get("role"), is_active: f.get("active") === "1", commission_percent: f.get("commission") || 0 };
+          const body: Record<string, unknown> = { first_name: f.get("first_name"), last_name: f.get("last_name"), phone: f.get("phone"), email: f.get("email") || "", role: f.get("role"), is_active: f.get("active") === "1", commission_percent: f.get("commission") || 0 };
           if (f.get("branch")) body.branch = Number(f.get("branch"));
           if (f.get("password")) body.password = f.get("password");
           if (await run(() => api(`users/${u.id}`, { method: "PATCH", body }), "Saved")) { setEdit(false); onSaved(); }
@@ -119,6 +120,7 @@ function Member({ me, user: u, onSaved }: { me: Me; user: User; onSaved: () => v
             <label>Job<span>{roleSelect(me, u.role)}</span></label>
             {admin && me.branches.length > 0 && u.role !== "owner" && <label>Branch<span>{branchSelect(me.branches, u.branch)}</span></label>}
             <label>Phone<input name="phone" type="tel" defaultValue={u.phone} /></label>
+            <label>Email (for weekly reports)<input name="email" type="email" defaultValue={u.email} placeholder="name@example.com" /></label>
             <label>Account<select name="active" defaultValue={u.is_active ? "1" : "0"}><option value="1">Active</option><option value="0">Switched off</option></select></label>
             <label>New password (optional)<input name="password" minLength={8} placeholder="Leave empty to keep" /></label>
             <label>Commission on money collected (%)<input name="commission" type="number" min={0} max={100} step="0.5" inputMode="decimal" defaultValue={Number(u.commission_percent) || ""} placeholder="e.g. 10 (sales people)" /></label>

@@ -799,7 +799,9 @@ def sms_inbound(request):
 @api_view(["GET"])
 def notifications(request):
     from .reminders import maybe_run
+    from .weekly import maybe_send
     maybe_run()
+    maybe_send()
     qs = Notification.objects.filter(recipient=request.user)
     after = request.query_params.get("after")
     items = list((qs.filter(id__gt=after) if after and after.isdigit() else qs)[:50])

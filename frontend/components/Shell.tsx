@@ -15,6 +15,8 @@ type Tab = { href: string; label: string; short: string; icon: string };
 
 // Everyone can see what they themselves did, and when they signed in.
 const ACTIVITY: Tab = { href: "/activity", label: "My activity", short: "Activity", icon: "clock" };
+// Everyone's report for each week, sent automatically every Monday.
+const WEEKLY: Tab = { href: "/reports/weekly", label: "Weekly reports", short: "Weekly", icon: "chart" };
 
 // A branch manager runs one branch with the owner's screens for it.
 const MANAGER: Tab[] = [
@@ -28,6 +30,7 @@ const MANAGER: Tab[] = [
     { href: "/cash", label: "Cash", short: "Cash", icon: "coins" },
     { href: "/owner/schools", label: "Schools", short: "Schools", icon: "school" },
     { href: "/owner/reports", label: "Reports", short: "Reports", icon: "chart" },
+    WEEKLY,
     { href: "/owner/team", label: "Team", short: "Team", icon: "users" },
     { href: "/owner/history", label: "Change history", short: "History", icon: "clock" },
     { href: "/owner/qr", label: "QR stickers", short: "QR", icon: "qr" },
@@ -38,15 +41,17 @@ const TABS: Record<Me["role"], Tab[]> = {
   // The super admin also creates branches and compares them.
   owner: [MANAGER[0], { href: "/owner/branches", label: "Branches", short: "Branches", icon: "grid" }, ...MANAGER.slice(1)],
   manager: MANAGER,
-  printer: [{ href: "/print", label: "Printing", short: "Printing", icon: "printer" }, ACTIVITY],
+  printer: [{ href: "/print", label: "Printing", short: "Printing", icon: "printer" }, WEEKLY, ACTIVITY],
   store: [
     { href: "/store", label: "Store", short: "Store", icon: "box" },
     { href: "/cash", label: "Cash", short: "Cash", icon: "coins" },
+    WEEKLY,
     ACTIVITY,
   ],
   sales: [
     { href: "/field", label: "My field work", short: "Field", icon: "route" },
     { href: "/debts", label: "Debts", short: "Debts", icon: "receipt" },
+    WEEKLY,
     ACTIVITY,
   ],
 };
