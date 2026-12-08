@@ -58,3 +58,32 @@ def test_reports_come_as_pdf_too(api, team):
         r = api["owner"].get(url + ("&" if "?" in url else "?") + "file=pdf")
         assert r.status_code == 200 and r.content[:4] == b"%PDF", url
         assert r["Content-Disposition"].endswith('.pdf"'), url
+
+
+def test_sales_person_gets_a_pdf_of_what_they_sold(api, team):
+    from printery.sales_report import sales_report
+    exam = full_flow(api, team)  # Musa counted and accepted 40 copies
+    sale = sell(api, exam, copies=20, paid=10000, serials="1-20", date="2026-11-20").data
+    post(api["sales"], "/api/payments/", {"visit": sale["id"], "amount": 5000, "method": "cash"})
+    post(api["store"], "/api/cash/", {"sales": team["sales"].id, "amount": 15000})
+    team["sales"].commission_percent = 10
+    team["sales"].save()
+
+    r = sales_report(team["sales"], None, None)
+    s = r["summary"]
+    assert (s["copies_received"], s["copies_sold"], s["value"], s["collected"], s["handed_to_store"]) == (40, 20, 40000, 15000, 15000)
+    assert (s["commission"], s["holding_now"], s["owed_by_schools_now"]) == (1500, 20, 25000)
+    assert r["by_exam"][0]["copies"] == 20 and r["owing"][0]["school"] == "St Mary's SS"
+
+    res = api["sales"].get("/api/sales-report/?period=all")
+    assert res.status_code == 200 and res.content[:4] == b"%PDF" and "sales-report-Musa" in res["Content-Disposition"]
+    res = api["sales"].get("/api/sales-report/?from=2026-11-01&to=2026-11-30&file=xlsx")
+    assert res["Content-Disposition"].endswith('.xlsx"')
+    # A sales person can't get someone else's; the manager can get anyone's.
+    other = api["sales2"].get(f"/api/sales-report/?period=all&sales={team['sales'].id}&file=xlsx")
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(other.content))
+    assert "Sarah" in str(wb["Summary"]["A1"].value) or any("Sarah" in str(c.value) for row in wb["Summary"].iter_rows() for c in row)
+    assert api["owner"].get(f"/api/sales-report/?period=all&sales={team['sales'].id}").content[:4] == b"%PDF"
+    assert api["owner"].get("/api/sales-report/").status_code == 400
+    assert api["store"].get("/api/sales-report/").status_code == 403

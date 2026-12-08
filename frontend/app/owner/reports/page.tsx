@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, Disclosure, ErrorNote, Kpi, PageHead, Pill, useAction, useToast } from "@/components/ui";
-import { api, branchHeaders } from "@/lib/api";
+import { api, branchHeaders, download } from "@/lib/api";
 import { fmt, today, when } from "@/lib/format";
 import { useData } from "@/lib/session";
 
@@ -134,7 +134,10 @@ function Reports() {
             { label: "Commission", cell: (s) => <>{fmt(s.commission)} <span className="mini">({s.commission_percent}%)</span></> },
             { label: "Debts open", cell: (s) => fmt(s.open_debt), bad: (s) => s.open_debt > 0 },
             { label: "Overdue", cell: (s) => fmt(s.overdue_debt), bad: (s) => s.overdue_debt > 0 },
+            { label: "Their report", cell: (s) => <button type="button" className="ghost noprint"
+                onClick={() => download(`sales-report/?${q || "period=all"}&sales=${s.id}&file=pdf`, `sales-report-${s.name}.pdf`).catch((e) => toast(e.message))}>PDF</button> },
           ]} />
+        <p className="mini noprint" style={{ margin: 0 }}>Each sales person&apos;s PDF covers this page&apos;s period: what they received, sold to each school, collected, handed in and are still owed.</p>
       </section>
 
       <div className="split">

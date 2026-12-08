@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { fmt, today, ugx, when } from "@/lib/format";
 import { discard, flush, listPending, submitVisit } from "@/lib/outbox";
 import { useData } from "@/lib/session";
+import { SalesReportDownload } from "@/components/SalesReport";
 import { CloseMyDay } from "@/components/DayClose";
 import { ReceiptButton, ReceiptDialog } from "@/components/Receipt";
 
@@ -96,6 +97,11 @@ function FieldScreen() {
       {s && !s.holding_by_exam.length ? <EmptyCard icon="box">You hold no copies right now. Ask the store keeper to issue some, then accept them here to start recording school visits.</EmptyCard> :
       <VisitForm holding={s?.holding_by_exam ?? []} schools={schools.data ?? []} onSaved={(how, id) => { toast(how === "sent" ? "Visit saved" : "No network. Visit saved on your phone and will send later. Send the receipt once it has gone."); if (id) setReceiptFor(id); reload(); refreshOutbox(); }} />}
       {receiptFor && <ReceiptDialog kind="sale" id={receiptFor} onClose={() => setReceiptFor(null)} />}
+
+      <section className="panel"><h3>My sales report</h3>
+        <p className="mini" style={{ margin: 0 }}>A PDF of what you received from the store, sold to each school, collected, handed in, and what schools still owe you.</p>
+        <SalesReportDownload />
+      </section>
 
       <section className="panel"><h3>My recent visits</h3>
         <Feed empty="No visits recorded yet." items={(visits.data ?? []).slice(0, 15).map((v) => ({

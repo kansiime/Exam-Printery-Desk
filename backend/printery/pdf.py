@@ -45,7 +45,8 @@ def styles():
     base = getSampleStyleSheet()
     return {
         "h1": ParagraphStyle("h1", parent=base["Heading1"], fontSize=15, leading=18, textColor=colors.HexColor(INK), spaceAfter=2),
-        "h2": ParagraphStyle("h2", parent=base["Heading2"], fontSize=11.5, leading=14, textColor=colors.HexColor(INK), spaceBefore=8, spaceAfter=4),
+        "h2": ParagraphStyle("h2", parent=base["Heading2"], fontSize=11.5, leading=14, textColor=colors.HexColor(INK), spaceBefore=8, spaceAfter=4,
+                             keepWithNext=1),
         "body": ParagraphStyle("body", parent=base["Normal"], fontSize=9, leading=12, textColor=colors.HexColor(INK)),
         "muted": ParagraphStyle("muted", parent=base["Normal"], fontSize=8, leading=10.5, textColor=colors.HexColor(MUTED)),
         "bad": ParagraphStyle("bad", parent=base["Normal"], fontSize=9, leading=12, textColor=colors.HexColor(BAD)),
