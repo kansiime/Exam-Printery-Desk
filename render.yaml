@@ -92,7 +92,8 @@ services:
           name: exam-printery-api
           property: hostport
 
-  # Owner's daily SMS summary at 20:37 Kampala time (17:37 UTC)
+  # Owner's daily SMS summary at 20:37 Kampala time (17:37 UTC). It also sends any weekly reports
+  # that haven't gone out yet (they normally go on Monday morning when the app is first used).
   - type: cron
     name: exam-printery-daily-summary
     runtime: python
@@ -101,7 +102,7 @@ services:
     schedule: "37 17 * * *"
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: python manage.py send_daily_summary
+    startCommand: python manage.py send_daily_summary && python manage.py send_weekly_reports
     envVars:
       - fromGroup: printery-settings
       - key: DATABASE_URL

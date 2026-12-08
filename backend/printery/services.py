@@ -9,8 +9,9 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import Branch, User
 
+from .branching import ALL, scope, use_branch
 from .models import (
     CashHandover, CorrectionRequest, Exam, Issue, Method, MomoLine, OtherPrint, OwnerHandover,
     PaperIssue, Payment, PrintRun, Return, School, SchoolCheck, StockCount, StoreReceipt, Visit,
@@ -59,7 +60,8 @@ class Ledger:
         self.handovers = list(OwnerHandover.objects.all())
         self.paper = list(PaperIssue.objects.all())
         self.others = list(OtherPrint.objects.all())
-        self.users = {u.id: u for u in User.objects.all()}
+        self.users = {u.id: u for u in User.objects.all()}  # everyone, for names
+        self.scope = scope()
         self._payments_by_visit = defaultdict(list)
         for p in self.payments:
             self._payments_by_visit[p.visit_id].append(p)
@@ -77,8 +79,16 @@ class Ledger:
         rs = [r for r in self.receipts if r.exam_id == exam_id]
         return max(rs, key=lambda r: r.created_at) if rs else None
 
+    def in_branch(self, user):
+        return self.scope == ALL or user.branch_id == self.scope
+
+    def staff(self, role):
+        """Active people with this job in the branch in force."""
+        return sorted((u for u in self.users.values() if u.role == role and u.is_active and not u.is_superuser and self.in_branch(u)),
+                      key=lambda u: u.display_name.lower())
+
     def sales_people(self):
-        return sorted((u for u in self.users.values() if u.role == User.Role.SALES and u.is_active), key=lambda u: u.display_name.lower())
+        return self.staff(User.Role.SALES)
 
     # ---- money per visit ----
     def visit_value(self, v):
@@ -120,7 +130,8 @@ class Ledger:
         vs = [v for v in self.visits if v.sales_id == user_id]
         per_exam = defaultdict(int)
         for x in iss:
-            per_exam[x.exam_id] += x.qty
+            if x.accepted_at:  # copies count as theirs once their own count matched
+                per_exam[x.exam_id] += x.qty
         for x in ret:
             per_exam[x.exam_id] -= x.qty
         for v in vs:
@@ -131,7 +142,8 @@ class Ledger:
             p.amount for p in self.payments if p.sales_id == user_id and p.method == Method.MOMO)
         handed = sum(c.amount for c in self.cash if c.sales_id == user_id)
         return {
-            "issued": sum(x.qty for x in iss), "returned": sum(x.qty for x in ret), "sold": sum(v.copies for v in vs),
+            "issued": sum(x.qty for x in iss if x.accepted_at), "not_accepted": sum(x.qty for x in iss if not x.accepted_at),
+            "returned": sum(x.qty for x in ret), "sold": sum(v.copies for v in vs),
             "holding": sum(per_exam.values()), "per_exam": dict(per_exam),
             "cash_collected": cash_collected, "momo": momo, "handed": handed,
             "cash_held": cash_collected - handed, "debt": sum(self.visit_debt(v) for v in vs),
@@ -149,8 +161,7 @@ class Ledger:
                 "confirmed": sum(h.amount for h in handovers if h.confirmed_at)}
 
     def store_keepers(self):
-        keepers = [u for u in self.users.values() if u.role == User.Role.STORE and u.is_active]
-        return [{"id": u.id, "name": u.display_name, **self.store_cash(u.id)} for u in sorted(keepers, key=lambda u: u.display_name.lower())]
+        return [{"id": u.id, "name": u.display_name, **self.store_cash(u.id)} for u in self.staff(User.Role.STORE)]
 
     def paper_stats(self):
         issued = sum(p.sheets for p in self.paper)
@@ -193,7 +204,25 @@ class Ledger:
 
 
 def audit(ledger=None):
-    """Every fraud and mismatch check. Returns findings, most serious first."""
+    """Every fraud and mismatch check. Returns findings, most serious first.
+
+    Looking at all branches, each branch is checked on its own (copier meters, serials and
+    delivery notes belong to one branch) and each finding names its branch."""
+    branches = list(Branch.objects.all()) if scope() == ALL else []
+    if not branches:
+        return branch_audit(ledger)
+    merged = {"findings": [], "meter": [], "gaps": []}
+    for b in branches:
+        with use_branch(b.id):
+            r = branch_audit()
+        merged["findings"] += [{**f, "text": f"{b.name}: {f['text']}", "branch": b.name} for f in r["findings"]]
+        merged["meter"] += [{**m, "branch": b.name} for m in r["meter"]]
+        merged["gaps"] += [{**g, "branch": b.name} for g in r["gaps"]]
+    merged["findings"].sort(key=lambda f: f["level"] != "bad")
+    return merged
+
+
+def branch_audit(ledger=None):
     L = ledger or Ledger()
     bad, warn = [], []
     today = timezone.localdate()
@@ -258,6 +287,10 @@ def audit(ledger=None):
         if st["pending_issues"]:
             n = sum(x.qty for x in L.issues if x.id in st["pending_issues"])
             warn.append(f"{u.display_name} has not yet accepted {n:,} issued copies.")
+        for x in L.issues:
+            if x.sales_id == u.id and x.disputed:
+                bad.append(f"{L.exams[x.exam_id].name if x.exam_id in L.exams else 'An exam'}: the store issued {x.qty:,} copies to "
+                           f"{u.display_name}, who counted {x.sales_count:,}. Recount them together.")
 
     # 5. Debts past promised date, school SMS disputes
     for v in L.visits:

@@ -7,7 +7,16 @@ import { Me } from "@/lib/session";
 
 type Step = { en: [string, string]; lg: [string, string] };
 
-const STEPS: Record<Me["role"], Step[]> = {
+const MANAGER_FIRST: Step = {
+  en: ["Your branch", "You run one branch. Every screen shows only your branch: its printing, store, sales, cash and debts. Your workers' alerts come to you."],
+  lg: ["Ettabi lyo", "Ggwe akulira ettabi limu. Buli lupapula lulaga ettabi lyo lyokka: okukuba, sitoowa, okutunda, ssente n'amabanja. Obubaka bw'abakozi bo bujja gy'oli."],
+};
+const ADMIN_FIRST: Step = {
+  en: ["Branches", "On Branches, add each printery branch and give it a manager. Choose a branch at the top to work in it, or “All branches” to compare them."],
+  lg: ["Amatabi", "Ku Amatabi, yongeramu buli ttabi omuwe omukulu waalyo. Londa ettabi waggulu okukoleramu, oba “All branches” okugageraageranya."],
+};
+
+const BASE: Record<Exclude<Me["role"], "manager">, Step[]> = {
   owner: [
     { en: ["Post print orders", "On Overview, open “New print order” when a school's exams are done. The printers are told straight away."],
       lg: ["Sindika okulagira okukuba", "Ku Ebiriwo, ggulawo “New print order” essomero bwe limala ebigezo. Abakubi bategeezebwa mangu ddala."] },
@@ -51,9 +60,10 @@ const STEPS: Record<Me["role"], Step[]> = {
       lg: ["Ggalawo olunaku", "Buli kawungeezi nyiga “Ggalawo olunaku lwange” owandiike kopi ne ssente by'olina ddala. Wa sitoowa ssente ne kopi ezitatundiddwa."] },
   ],
 };
+const STEPS: Record<Me["role"], Step[]> = { ...BASE, owner: [ADMIN_FIRST, ...BASE.owner], manager: [MANAGER_FIRST, ...BASE.owner] };
 
 // Runyankore guides (draft: please have a fluent speaker check).
-const NYN: Record<Me["role"], [string, string][]> = {
+const NYN: Partial<Record<Me["role"], [string, string][]>> = {
   owner: [
     ["Ohereze ebiragiro by'okucapa", "Aha Okureeba byona, iguraho “New print order” eishomero ku ryamara ebigyezo. Abacapa nibamanyisibwa ahonaaho."],
     ["Reeba akagambo k'obutumwa", "Buri kintu nikikuhikaho n'eiraka rihango: omubaro gw'ekyuma, ebishushani, okubara, okuguza, sente. Siren etukura neemanyisa obwiibi."],
@@ -87,7 +97,10 @@ export function Guide({ me, open, onClose }: { me: Me; open: boolean; onClose: (
   useEffect(() => { if (open) setI(0); }, [open]);
   if (!open) return null;
   const steps = STEPS[me.role];
-  const [title, text] = lang === "nyn" ? (NYN[me.role][i] ?? steps[i].en) : steps[i][lang];
+  const nyn = NYN[me.role === "manager" ? "owner" : me.role] ?? [];
+  // The Runyankore owner guide has no branch step: line it up with the English steps.
+  const offset = me.role === "owner" || me.role === "manager" ? 1 : 0;
+  const [title, text] = lang === "nyn" ? (i >= offset ? nyn[i - offset] : undefined) ?? steps[i].en : steps[i][lang];
   const last = i === steps.length - 1;
   return (
     <div className="guide-backdrop" role="dialog" aria-modal="true" aria-label={t("Help guide")}>

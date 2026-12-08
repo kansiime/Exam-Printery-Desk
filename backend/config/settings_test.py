@@ -9,3 +9,4 @@ os.environ.setdefault("MEDIA_ROOT", tempfile.mkdtemp(prefix="printery-media-"))
 from .settings import *  # noqa: E402,F401,F403
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+WEEKLY_REPORTS = False  # the weekly reports test turns it on

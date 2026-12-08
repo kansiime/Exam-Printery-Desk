@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { shrinkPhoto, when } from "@/lib/format";
-import { useSession } from "@/lib/session";
+import { isBoss, useSession } from "@/lib/session";
 import { useT } from "@/lib/i18n";
 import { Icon } from "./icons";
 
@@ -126,7 +126,7 @@ export function CancelOrReport({ type, id, onDone }: { type: string; id: number;
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const { busy, run } = useAction();
-  const owner = me?.role === "owner";
+  const owner = isBoss(me);
   if (!open) return <button type="button" className={owner ? "danger" : "ghost"} onClick={() => setOpen(true)}>{owner ? "Cancel" : "Report mistake"}</button>;
   return (
     <form className="row" onSubmit={async (e) => {

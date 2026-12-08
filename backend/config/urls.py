@@ -3,13 +3,16 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
-from printery import extras, history, receipts, reports
+from printery import branches, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
 from printery import views as v
 
 router = DefaultRouter()
+router.register("branches", branches.BranchViewSet, basename="branch")
 router.register("users", v.UserViewSet, basename="user")
 router.register("exams", v.ExamViewSet, basename="exam")
+router.register("series", series.SeriesViewSet, basename="series")
 router.register("prints", v.PrintViewSet, basename="print")
+router.register("copy-requests", copy_requests.CopyRequestViewSet, basename="copy-request")
 router.register("other-prints", v.OtherPrintViewSet, basename="other-print")
 router.register("receipts", v.ReceiptViewSet, basename="receipt")
 router.register("issues", v.IssueViewSet, basename="issue")
@@ -50,6 +53,21 @@ api = [
     path("push/unsubscribe/", extras.push_unsubscribe),
     path("reports/", reports.report),
     path("reports/excel/", reports.report_excel),
+    path("series-excel/", series.all_series_excel),
+    path("series/<int:series_id>/close/", term_close.close_series),
+    path("leftover-counts/", term_close.leftover_counts),
+    path("printed/", term_printing.printing_report),
+    path("printed/excel/", term_printing.printing_excel),
+    path("term-dates/", term_printing.term_dates_view),
+    path("sales-report/", sales_report.sales_report_file),
+    path("store-report/", store_report.store_report_file),
+    path("printer-report/", printer_report.printer_report_file),
+    path("manager-report/", manager_report.manager_report_file),
+    path("weekly-reports/", weekly.weekly_reports),
+    path("weekly-reports/send-now/", weekly.weekly_send_now),
+    path("weekly-reports/<int:report_id>/file/", weekly.weekly_report_file),
+    path("schools/<int:school_id>/statement/", statement.school_statement),
+    path("schools/<int:school_id>/statement/excel/", statement.school_statement_excel),
     path("pilot/compare/", reports.pilot_compare),
     path("history/", history.history),
     path("receipts/<str:kind>/<int:obj_id>/", receipts.receipt_info),

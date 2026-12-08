@@ -42,7 +42,7 @@ def test_unaccepted_issue_and_overdue_debt_reminders(api, team, django_capture_o
     assert r.status_code == 201, r.data
     with django_capture_on_commit_callbacks(execute=True):
         run_reminders()
-    assert notes(team["sales2"], title__startswith="Accept the 10 copies").exists()
+    assert notes(team["sales2"], title__startswith="Count and accept your copies").exists()
     assert notes(team["sales"], title__contains="payment overdue").exists()
 
 

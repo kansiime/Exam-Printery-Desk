@@ -2,9 +2,7 @@
 from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
-from io import BytesIO
 
-from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
@@ -13,7 +11,7 @@ from rest_framework.response import Response
 from . import serializers as S
 from .models import Expense, Feedback, Method, Notification
 from .notify import OWNER, people, tell
-from .permissions import roles
+from .permissions import is_boss, roles
 from .services import Ledger
 
 
@@ -161,11 +159,9 @@ def report_excel(request):
             p.get_method_display(), p.momo_id] for p in r["payments"]])
     sheet("Expenses", ["Date", "Category", "Amount", "Exam", "Note"],
           [[x.date, x.get_category_display(), x.amount, x.exam.name if x.exam else "", x.note] for x in sorted(r["expenses"], key=lambda x: x.date)])
-    buf = BytesIO()
-    wb.save(buf)
-    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    resp["Content-Disposition"] = f'attachment; filename="printery-report-{label.replace(" ", "_")}.xlsx"'
-    return resp
+    from .series import xlsx
+    return xlsx(wb, f"printery-report-{label.replace(' ', '_')}.xlsx", request, f"Business report: {label}",
+                "Sales, money collected, costs, profit, sales people, debts and expenses")
 
 
 class ExpenseViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -186,8 +182,7 @@ class FeedbackViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.G
 
     def get_queryset(self):
         qs = Feedback.objects.select_related("created_by").order_by("-created_at")
-        is_owner = self.request.user.is_superuser or self.request.user.role == OWNER
-        return qs if is_owner else qs.filter(created_by=self.request.user)
+        return qs if is_boss(self.request) else qs.filter(created_by=self.request.user)
 
     def perform_create(self, serializer):
         f = serializer.save(created_by=self.request.user)
@@ -196,7 +191,7 @@ class FeedbackViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.G
 
     @action(detail=True, methods=["post"])
     def resolve(self, request, pk=None):
-        if not (request.user.is_superuser or request.user.role == OWNER):
+        if not is_boss(request):
             return Response(status=403)
         Feedback.objects.filter(pk=pk).update(resolved_at=timezone.now())
         return Response({"ok": True})

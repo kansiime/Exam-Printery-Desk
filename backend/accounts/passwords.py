@@ -66,8 +66,11 @@ def forgot(request):
         if user and not ResetRequest.objects.filter(user=user, handled_at__isnull=True).exists():
             ResetRequest.objects.create(user=user)
             from printery import notify
-            notify.tell_roles([notify.OWNER], f"{user.display_name} forgot their password",
-                              "Create a reset code for them on your Overview.", "/owner", "action")
+            from printery.branching import ALL, use_branch
+            # A worker's manager hands out the code; a manager's code comes from the super admin.
+            with use_branch(user.branch_id if user.branch_id and user.role != User.Role.MANAGER else ALL):
+                notify.tell_roles([notify.OWNER], f"{user.display_name} forgot their password",
+                                  "Create a reset code for them on your Overview.", "/owner", "action")
         return Response({"detail": ASKED, "via": "owner"})
     if user and user.phone:
         code = new_code(user, PasswordResetCode.LIFETIME_MINUTES)
@@ -119,9 +122,17 @@ def change(request):
     return Response({"detail": "Password changed."})
 
 
-# ---------- owner: hand out codes when there is no SMS ----------
+# ---------- super admin and managers: hand out codes when there is no SMS ----------
 def _is_owner(request):
-    return request.user.is_superuser or request.user.role == User.Role.OWNER
+    return request.user.is_admin or request.user.role == User.Role.MANAGER
+
+
+def _may_help(request, user):
+    """The super admin helps anyone; a manager helps the workers of their own branch."""
+    me = request.user
+    if me.is_admin:
+        return True
+    return user.branch_id == me.branch_id and not user.is_admin and user.role != User.Role.MANAGER
 
 
 @api_view(["GET"])
@@ -129,6 +140,7 @@ def reset_requests(request):
     if not _is_owner(request):
         return Response(status=403)
     rows = ResetRequest.objects.filter(handled_at__isnull=True, user__is_active=True).select_related("user").order_by("-created_at")
+    rows = [r for r in rows if _may_help(request, r.user)]
     return Response([{"id": r.id, "user": r.user_id, "name": r.user.display_name, "username": r.user.username,
                       "phone": r.user.phone, "created_at": r.created_at} for r in rows])
 
@@ -139,7 +151,7 @@ def give_code(request, user_id):
     if not _is_owner(request):
         return Response(status=403)
     user = User.objects.filter(pk=user_id, is_active=True).first()
-    if not user:
+    if not user or not _may_help(request, user):
         return Response({"detail": "That account is switched off or does not exist."}, status=404)
     code = new_code(user, OWNER_CODE_MINUTES)
     ResetRequest.objects.filter(user=user, handled_at__isnull=True).update(handled_at=timezone.now())
@@ -153,5 +165,7 @@ def give_code(request, user_id):
 def dismiss_request(request, request_id):
     if not _is_owner(request):
         return Response(status=403)
-    ResetRequest.objects.filter(pk=request_id).update(handled_at=timezone.now())
+    r = ResetRequest.objects.filter(pk=request_id).select_related("user").first()
+    if r and _may_help(request, r.user):
+        ResetRequest.objects.filter(pk=request_id).update(handled_at=timezone.now())
     return Response({"ok": True})

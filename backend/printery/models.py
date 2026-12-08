@@ -9,6 +9,9 @@ store keeper) -> OwnerHandover (store keeper to owner, confirmed by owner).
 Mobile money goes straight to the business number and is matched against
 MomoLine rows from the owner's statement.
 
+Every record belongs to one branch (see branching.py): `objects` shows only the branch the
+signed-in person works in, and new records are saved into it.
+
 Nothing is deleted. Business records are cancelled with a reason
 (Cancellable) and every change is kept by django-simple-history.
 """
@@ -18,21 +21,47 @@ from django.conf import settings
 from django.db import models
 from simple_history.models import HistoricalRecords
 
+from .branching import BranchManager, new_branch_id
+
 USER = settings.AUTH_USER_MODEL
 
 
-class ActiveManager(models.Manager):
+class ActiveManager(BranchManager):
     def get_queryset(self):
         return super().get_queryset().filter(cancelled_at__isnull=True)
 
 
 class Base(models.Model):
+    branch = models.ForeignKey("accounts.Branch", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    objects = BranchManager()  # this branch only
+    unscoped = models.Manager()  # every branch: for related lookups and saving
+
+    # A record made for another record (a payment for a sale, a check for a school) joins its branch.
+    PARENTS = ("visit", "exam", "school", "count")
 
     class Meta:
         abstract = True
         ordering = ["-created_at"]
+        default_manager_name = "objects"
+        base_manager_name = "unscoped"
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.branch_id is None:
+            self.branch_id = self.parent_branch_id() or new_branch_id()
+        super().save(*args, **kwargs)
+
+    def parent_branch_id(self):
+        for name in self.PARENTS:
+            try:
+                field = self._meta.get_field(name)
+            except Exception:
+                continue
+            if field.is_relation and getattr(self, field.attname, None):
+                return getattr(getattr(self, name), "branch_id", None)
+        return None
 
 
 class Cancellable(Base):
@@ -40,16 +69,86 @@ class Cancellable(Base):
     cancelled_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     cancel_reason = models.CharField(max_length=300, blank=True)
 
-    objects = ActiveManager()
-    all_objects = models.Manager()
+    objects = ActiveManager()  # this branch, not cancelled
+    all_objects = BranchManager()  # this branch, cancelled too
 
     class Meta(Base.Meta):
         abstract = True
-        base_manager_name = "all_objects"
+
+
+class Level(models.TextChoices):
+    """School classes, in order. Baby class to P.3 share one price, P.4 to P.7 another."""
+
+    BABY = "B", "Baby class"
+    MIDDLE = "M", "Middle class"
+    TOP = "T", "Top class"
+    P1 = "P1", "P.1"
+    P2 = "P2", "P.2"
+    P3 = "P3", "P.3"
+    P4 = "P4", "P.4"
+    P5 = "P5", "P.5"
+    P6 = "P6", "P.6"
+    P7 = "P7", "P.7"
+
+
+LEVELS = [c[0] for c in Level.choices]
+LOWER_LEVELS = {"B", "M", "T", "P1", "P2", "P3"}  # priced at the lower (Baby to P.3) price
+
+
+class ExamSeries(Cancellable):
+    """One round of term exams, e.g. BOT Term 1 2027: a print order for each class, and any extra
+    orders during that round. Classes Baby to P.3 have one price, P.4 to P.7 another."""
+
+    class Kind(models.TextChoices):
+        BOT = "BOT", "Beginning of Term"
+        MOT = "MOT", "Mid of Term"
+        EOT = "EOT", "End of Term"
+
+    kind = models.CharField(max_length=3, choices=Kind.choices)
+    term = models.PositiveSmallIntegerField(choices=[(1, "Term 1"), (2, "Term 2"), (3, "Term 3")])
+    year = models.PositiveSmallIntegerField()
+    lower_price = models.PositiveIntegerField(help_text="Price per copy for Baby class to P.3 (UGX)")
+    upper_price = models.PositiveIntegerField(help_text="Price per copy for P.4 to P.7 (UGX)")
+    exam_date = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    # Close of term: closing starts (store does a final blind count, sales people return copies and cash),
+    # then the exam closes once every copy and every shilling is accounted for.
+    closing_started_at = models.DateTimeField(null=True, blank=True)
+    closing_started_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    close_note = models.TextField(blank=True, help_text="Why any gaps were accepted, or why it was reopened")
+    close_report = models.JSONField(default=dict, blank=True, help_text="The close-of-term check as it stood when closed")
+    history = HistoricalRecords()
+
+    @property
+    def title(self):
+        return f"{self.kind} Term {self.term} {self.year}"
+
+    def price_for(self, level):
+        return self.lower_price if level in LOWER_LEVELS else self.upper_price
+
+    def __str__(self):
+        return self.title
+
+
+class SchoolTerm(Base):
+    """The dates of a school term, so printing that isn't a term exam (other print orders, other copier
+    jobs) can be counted in the term it happened. Without dates set, Term 1 is January–April,
+    Term 2 May–August and Term 3 September–December."""
+
+    year = models.PositiveSmallIntegerField()
+    term = models.PositiveSmallIntegerField(choices=[(1, "Term 1"), (2, "Term 2"), (3, "Term 3")])
+    starts = models.DateField()
+    ends = models.DateField()
+    history = HistoricalRecords()
+
+    class Meta(Base.Meta):
+        ordering = ["-year", "-term"]
 
 
 class Exam(Cancellable):
-    """A print order posted by the owner."""
+    """A print order posted by the owner: one class of a term exam, or any other exam."""
 
     name = models.CharField(max_length=200)
     ordered_qty = models.PositiveIntegerField()
@@ -61,7 +160,12 @@ class Exam(Cancellable):
     exam_date = models.DateField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True, help_text="Closed exams are locked: no more printing, issuing or selling")
     closed_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    series = models.ForeignKey(ExamSeries, on_delete=models.PROTECT, null=True, blank=True, related_name="exams")
+    level = models.CharField(max_length=2, choices=Level.choices, blank=True)
+    order_no = models.PositiveSmallIntegerField(default=1, help_text="1 for the first order of a term exam, 2, 3… for extra orders")
     history = HistoricalRecords()
+
+    PARENTS = ("series",)
 
     def __str__(self):
         return self.name
@@ -136,8 +240,16 @@ class Issue(Cancellable):
     sales = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="issues")
     qty = models.PositiveIntegerField()
     serials = models.CharField(max_length=500, blank=True)
+    # Blind count: the sales person counts what they were given without seeing the store's number.
+    # Only a count that matches accepts the copies; a different count is held for the manager.
+    sales_count = models.PositiveIntegerField(null=True, blank=True, help_text="What the sales person counted (last try)")
+    count_tries = models.PositiveSmallIntegerField(default=0)
     accepted_at = models.DateTimeField(null=True, blank=True)
     history = HistoricalRecords()
+
+    @property
+    def disputed(self):
+        return not self.accepted_at and self.sales_count is not None and self.sales_count != self.qty
 
 
 class Return(Cancellable):
@@ -237,6 +349,21 @@ class PaperIssue(Cancellable):
         return self.reams * self.sheets_per_ream
 
 
+class LeftoverCount(Cancellable):
+    """The store keeper's final count of copies left in the store when a term exam closes.
+    They count blind: the system's figure is frozen in `expected` and never shown to them."""
+
+    exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="leftover_counts")
+    counted = models.PositiveIntegerField()
+    expected = models.IntegerField()
+    history = HistoricalRecords()
+
+    PARENTS = ("exam",)
+
+    class Meta(Cancellable.Meta):
+        ordering = ["-created_at"]
+
+
 class StockCount(Cancellable):
     """An unannounced count by the owner. Expected figures are frozen at save time."""
 
@@ -274,6 +401,8 @@ class SchoolCheck(Cancellable):
 
 class MomoLine(Base):
     """One payment from the owner's mobile money statement (pasted or webhook)."""
+
+    SHARED_WHEN_NO_BRANCH = True  # webhook payments come to the business number, not one branch
 
     tx_id = models.CharField(max_length=60, unique=True)
     amount = models.PositiveIntegerField()
@@ -450,3 +579,54 @@ class WhatsAppMessage(models.Model):
     status = models.CharField(max_length=10)  # sent, failed
     error = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class WeeklyReport(models.Model):
+    """A person's report for one week (Monday to Sunday), made and sent automatically every Monday morning.
+    The PDF is kept in the database (a few dozen KB each), so it is never a public file and a scheduled job on
+    another machine can make it too."""
+
+    user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="weekly_reports")
+    branch = models.ForeignKey("accounts.Branch", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    kind = models.CharField(max_length=10)  # sales, store, printer, manager, admin
+    start = models.DateField()
+    end = models.DateField()
+    title = models.CharField(max_length=200)
+    filename = models.CharField(max_length=200)
+    pdf = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    emailed_to = models.CharField(max_length=254, blank=True)
+    email_error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-start", "user__first_name"]
+        constraints = [models.UniqueConstraint(fields=["user", "start"], name="one_weekly_report_per_person")]
+
+
+class CopyRequest(Base):
+    """A sales person or store keeper asks for more copies of an exam (one class of a term exam, or any exam).
+    The manager approves it, which places the extra print order, or turns it down with a reason."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for the manager"
+        APPROVED = "approved", "Approved: sent to printing"
+        DECLINED = "declined", "Turned down"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="copy_requests")
+    qty = models.PositiveIntegerField()
+    schools = models.CharField(max_length=300, blank=True, help_text="Which schools want them")
+    note = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    approved_qty = models.PositiveIntegerField(null=True, blank=True)
+    decided_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True)
+    order = models.ForeignKey(Exam, on_delete=models.PROTECT, null=True, blank=True, related_name="+",
+                              help_text="The print order made when it was approved")
+    history = HistoricalRecords()
+
+    PARENTS = ("exam",)
+
+    class Meta(Base.Meta):
+        ordering = ["-created_at"]

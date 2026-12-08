@@ -10,7 +10,7 @@ export function when(iso?: string | null) {
   return iso.length > 10 ? `${date} ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : date;
 }
 
-export const ROLE_LABEL: Record<string, string> = { owner: "Owner", printer: "Printer", store: "Store keeper", sales: "Sales person" };
+export const ROLE_LABEL: Record<string, string> = { owner: "Super admin", manager: "Branch manager", printer: "Printer", store: "Store keeper", sales: "Sales person" };
 
 /** Shrink a phone photo before upload so it sends fast on a weak network. */
 export async function shrinkPhoto(file: File): Promise<Blob> {

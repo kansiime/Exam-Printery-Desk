@@ -50,7 +50,7 @@ def full_flow(api, team, printed=98, counted=98, meter_after=None):
     post(api["printer"], f"/api/prints/{run['id']}/finish/", {"qty": printed, "spoilt": 2, "meter_after": meter_after, "photo_after": photo()}, fmt="multipart")
     post(api["store"], "/api/receipts/", {"exam": exam["id"], "qty": counted, "serial_from": 1, "serial_to": counted})
     issue = post(api["store"], "/api/issues/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 40, "serials": "1-40"})
-    post(api["sales"], f"/api/issues/{issue['id']}/accept/", {})
+    post(api["sales"], f"/api/issues/{issue['id']}/accept/", {"counted": issue["qty"]})
     return exam
 
 
@@ -217,3 +217,30 @@ def test_ensure_owner(monkeypatch):
     call_command("ensure_owner")
     call_command("ensure_owner")
     assert User.objects.get(username="boss").role == "owner"
+
+
+def test_sales_person_counts_blind_before_copies_are_theirs(api, team, django_capture_on_commit_callbacks):
+    """The sales person never sees how many were issued; only a matching count accepts the copies."""
+    exam = post(api["owner"], "/api/exams/", {"name": "P.7 SST", "ordered_qty": 50, "price": 1500, "pages": 4, "sides": 1, "numbered": False})
+    run = post(api["printer"], "/api/prints/", {"exam": exam["id"], "meter_before": 100, "photo_before": photo()}, fmt="multipart")
+    post(api["printer"], f"/api/prints/{run['id']}/finish/", {"qty": 50, "spoilt": 0, "meter_after": 300, "photo_after": photo()}, fmt="multipart")
+    # The store doesn't see the printed or ordered number either.
+    store_exam = next(e for e in api["store"].get("/api/summary/store/").data["exams"] if e["id"] == exam["id"])
+    assert "printed" not in store_exam and "ordered_qty" not in api["store"].get(f"/api/exams/{exam['id']}/").data
+    post(api["store"], "/api/receipts/", {"exam": exam["id"], "qty": 50})
+    issue = post(api["store"], "/api/issues/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 20})
+    field = api["sales"].get("/api/summary/field/").data
+    assert field["pending_issues"][0]["qty"] is None and field["holding_by_exam"] == [] and "not_accepted" not in field
+    with django_capture_on_commit_callbacks(execute=True):
+        r = api["sales"].post(f"/api/issues/{issue['id']}/accept/", {"counted": 19}, format="json")
+    assert r.status_code == 400 and "doesn't match" in r.data["counted"] and "20" not in r.data["counted"]
+    from printery.models import Notification
+    warn = Notification.objects.get(recipient=team["store"], title__contains="count doesn't match")
+    assert "issued 20" in warn.body and "counted 19" in warn.body
+    assert Notification.objects.filter(recipient=team["owner"], title__contains="count doesn't match").exists()
+    assert any("counted 19" in f for f in findings(api))
+    assert api["sales"].get("/api/summary/field/").data["holding_by_exam"] == []  # not theirs yet
+    r = api["sales"].post(f"/api/issues/{issue['id']}/accept/", {"counted": 20}, format="json")
+    assert r.status_code == 200 and r.data["qty"] == 20 and r.data["accepted_at"]
+    assert api["sales"].get("/api/summary/field/").data["holding_by_exam"][0]["qty"] == 20
+    assert not any("counted 19" in f for f in findings(api))

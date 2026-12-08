@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, setBranch } from "@/lib/api";
 import { ROLE_LABEL } from "@/lib/format";
-import { Me, useGuard, useSession } from "@/lib/session";
+import { Me, chosenBranch, useGuard, useSession } from "@/lib/session";
 import { useT } from "@/lib/i18n";
 import { Bell } from "./Bell";
 import { Guide, useFirstTimeGuide } from "./Guide";
@@ -13,9 +13,16 @@ import { useAction } from "./ui";
 
 type Tab = { href: string; label: string; short: string; icon: string };
 
-const TABS: Record<Me["role"], Tab[]> = {
-  owner: [
+// Everyone can see what they themselves did, and when they signed in.
+const ACTIVITY: Tab = { href: "/activity", label: "My activity", short: "Activity", icon: "clock" };
+// Everyone's report for each week, sent automatically every Monday.
+const WEEKLY: Tab = { href: "/reports/weekly", label: "Weekly reports", short: "Weekly", icon: "chart" };
+
+// A branch manager runs one branch with the owner's screens for it.
+const MANAGER: Tab[] = [
     { href: "/owner", label: "Overview", short: "Home", icon: "home" },
+    { href: "/owner/series", label: "Term exams", short: "Terms", icon: "inbox" },
+    { href: "/owner/printed", label: "Printed per term", short: "Printed", icon: "printer" },
     { href: "/owner/fraud", label: "Fraud checks", short: "Checks", icon: "shield" },
     { href: "/print", label: "Printing", short: "Print", icon: "printer" },
     { href: "/store", label: "Store", short: "Store", icon: "box" },
@@ -23,19 +30,29 @@ const TABS: Record<Me["role"], Tab[]> = {
     { href: "/cash", label: "Cash", short: "Cash", icon: "coins" },
     { href: "/owner/schools", label: "Schools", short: "Schools", icon: "school" },
     { href: "/owner/reports", label: "Reports", short: "Reports", icon: "chart" },
+    WEEKLY,
     { href: "/owner/team", label: "Team", short: "Team", icon: "users" },
     { href: "/owner/history", label: "Change history", short: "History", icon: "clock" },
     { href: "/owner/qr", label: "QR stickers", short: "QR", icon: "qr" },
     { href: "/owner/pilot", label: "Pilot week", short: "Pilot", icon: "check" },
-  ],
-  printer: [{ href: "/print", label: "Printing", short: "Printing", icon: "printer" }],
+];
+
+const TABS: Record<Me["role"], Tab[]> = {
+  // The super admin also creates branches and compares them.
+  owner: [MANAGER[0], { href: "/owner/branches", label: "Branches", short: "Branches", icon: "grid" }, ...MANAGER.slice(1)],
+  manager: MANAGER,
+  printer: [{ href: "/print", label: "Printing", short: "Printing", icon: "printer" }, WEEKLY, ACTIVITY],
   store: [
     { href: "/store", label: "Store", short: "Store", icon: "box" },
     { href: "/cash", label: "Cash", short: "Cash", icon: "coins" },
+    WEEKLY,
+    ACTIVITY,
   ],
   sales: [
     { href: "/field", label: "My field work", short: "Field", icon: "route" },
     { href: "/debts", label: "Debts", short: "Debts", icon: "receipt" },
+    WEEKLY,
+    ACTIVITY,
   ],
 };
 
@@ -44,8 +61,8 @@ const TABS: Record<Me["role"], Tab[]> = {
 const PHONE_TABS = 5;
 
 /** Page frame: side menu on computers, bottom tabs on phones, and only the screens this role may use. */
-export function Shell({ allow, children }: { allow: Me["role"][]; children: (me: Me) => React.ReactNode }) {
-  const me = useGuard(allow);
+export function Shell({ allow, exact, children }: { allow: Me["role"][]; exact?: boolean; children: (me: Me) => React.ReactNode }) {
+  const me = useGuard(allow, exact);
   const path = usePathname();
   const { t } = useT();
   const guide = useFirstTimeGuide(me);
@@ -64,7 +81,9 @@ export function Shell({ allow, children }: { allow: Me["role"][]; children: (me:
 
   if (!me) return <div className="loading">Loading…</div>;
   const tabs = TABS[me.role];
-  const current = tabs.find((t) => t.href === path) ?? (path === "/account" ? { label: "My account" } : undefined);
+  const current = tabs.find((t) => t.href === path) ?? (path === "/account" ? { label: "My account" } : path === "/activity" ? ACTIVITY : undefined);
+  const branch = chosenBranch(me);
+  const place = branch ? branch.name : me.role === "owner" && me.branches.length ? t("All branches") : "";
   const crowded = tabs.length > PHONE_TABS;
   const phoneTabs = crowded ? tabs.slice(0, PHONE_TABS - 1) : tabs;
   const extra = crowded ? tabs.slice(PHONE_TABS - 1) : [];
@@ -73,19 +92,25 @@ export function Shell({ allow, children }: { allow: Me["role"][]; children: (me:
   return (
     <div className="app">
       <nav className="side" aria-label="Main menu">
-        <div className="brandmark"><span className="logo"><Logo /></span><div><b>{me.business}</b><small>Exam Printery Desk</small></div></div>
+        <div className="brandmark"><span className="logo"><Logo /></span><div><b>{me.business}</b><small>{place || "Exam Printery Desk"}</small></div></div>
         {tabs.map((tab) => (
           <Link key={tab.href} href={tab.href} aria-current={path === tab.href ? "page" : undefined}><Icon name={tab.icon} />{t(tab.label)}</Link>
         ))}
       </nav>
 
       <header className="topbar">
-        <div className="brandmark"><span className="logo"><Logo /></span><div><b>{me.business}</b><small>{current ? t(current.label) : ""}</small></div></div>
+        <div className="brandmark"><span className="logo"><Logo /></span><div><b>{me.business}</b><small>{[place, current ? t(current.label) : ""].filter(Boolean).join(" · ")}</small></div></div>
         <span className="pagetitle">{current ? t(current.label) : ""}</span>
         <div className="topactions"><Bell /><AccountMenu me={me} extra={extra} onGuide={guide.show} onFeedback={() => setFeedback(true)} /></div>
       </header>
 
       {!online && <div className="offline">No network. You can keep working; changes that need the internet will wait.</div>}
+      {me.role === "owner" && !!me.branches.length && (
+        <div className="branchbar">
+          <BranchPicker me={me} />
+          {!branch && <span>{t("You are looking at every branch together. Choose a branch to record or change anything.")}</span>}
+        </div>
+      )}
 
       <main className="content">{children(me)}</main>
       <Guide me={me} open={guide.open} onClose={guide.close} />
@@ -144,21 +169,41 @@ function AccountMenu({ me, extra, onGuide, onFeedback }: { me: Me; extra: Tab[];
       {open && (
         <div className="menu" role="menu">
           <div className="who-name">{me.name}</div>
-          <div className="who-role">{ROLE_LABEL[me.role]}</div>
+          <div className="who-role">{ROLE_LABEL[me.role]}{me.branch ? ` · ${me.branch.name}` : ""}</div>
           {extra.map((tab) => (
             <button key={tab.href} type="button" className="plain extra-link" onClick={() => { setOpen(false); router.push(tab.href); }}><Icon name={tab.icon} />{t(tab.label)}</button>
           ))}
           <button type="button" className="plain" onClick={() => { setOpen(false); router.push("/account"); }}><Icon name="user" />{t("My account and password")}</button>
+          {!TABS[me.role].includes(ACTIVITY) && (
+            <button type="button" className="plain" onClick={() => { setOpen(false); router.push(ACTIVITY.href); }}><Icon name="clock" />{t("My activity")}</button>
+          )}
           <button type="button" className="plain" onClick={() => { setOpen(false); onGuide(); }}><Icon name="inbox" />{t("Help guide")}</button>
           <button type="button" className="plain" onClick={() => { setOpen(false); onFeedback(); }}><Icon name="alert" />{t("Report a problem or idea")}</button>
           <button type="button" className="plain" onClick={async () => {
             await api("auth/logout", { body: {} }).catch(() => undefined);
+            setBranch("");
             setMe(null);
             router.replace("/login");
           }}><Icon name="logout" />{t("Sign out")}</button>
         </div>
       )}
     </div>
+  );
+}
+
+/** Super admin: which branch to work in. Changing it reloads every screen for that branch. */
+function BranchPicker({ me }: { me: Me }) {
+  const { t } = useT();
+  const branch = chosenBranch(me);
+  if (!me.branches.length) return null;
+  return (
+    <label className="branchpick">
+      <span>{t("Branch")}</span>
+      <select value={branch ? String(branch.id) : ""} onChange={(e) => { setBranch(e.target.value); window.location.reload(); }}>
+        <option value="">{t("All branches")}</option>
+        {me.branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.is_active === false ? ` (${t("closed")})` : ""}</option>)}
+      </select>
+    </label>
   );
 }
 

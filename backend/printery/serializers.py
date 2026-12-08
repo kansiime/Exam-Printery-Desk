@@ -12,7 +12,9 @@ class RelativeImageField(serializers.ImageField):
 
 serializers.ModelSerializer.serializer_field_mapping[djm.ImageField] = RelativeImageField
 
-from accounts.models import User
+from accounts.models import Branch, User
+
+from .branching import ALL, scope, user_in_scope
 
 from .models import (
     CashHandover, CorrectionRequest, Exam, Expense, Feedback, Issue, Method, MomoLine, OtherPrint, OwnerHandover,
@@ -37,18 +39,60 @@ def not_closed(exam):
 
 
 def momo_id_used(tx):
+    # A mobile money transaction ID can only be used once in the whole business, whichever branch.
     tx = tx.strip().upper()
-    return Visit.objects.filter(momo_id__iexact=tx).exists() or Payment.objects.filter(momo_id__iexact=tx).exists()
+    return Visit.unscoped.filter(momo_id__iexact=tx, cancelled_at__isnull=True).exists() or \
+        Payment.unscoped.filter(momo_id__iexact=tx, cancelled_at__isnull=True).exists()
+
+
+def same_branch(user, label="That person"):
+    if not user_in_scope(user):
+        raise serializers.ValidationError(f"{label} works in another branch.")
 
 
 class UserSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="display_name", read_only=True)
     password = serializers.CharField(write_only=True, required=False, min_length=8)
+    branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all(), allow_null=True, required=False)
+    branch_name = serializers.CharField(source="branch.name", read_only=True, default="")
+    last_sign_in = serializers.DateTimeField(source="last_login", read_only=True)
 
     class Meta:
         model = User
-        fields = ["id", "username", "first_name", "last_name", "name", "role", "phone", "is_active", "password", "commission_percent", "locked_until"]
+        fields = ["id", "username", "first_name", "last_name", "name", "role", "phone", "email", "is_active", "password", "commission_percent",
+                  "locked_until", "branch", "branch_name", "last_sign_in"]
         read_only_fields = ["locked_until"]
+
+    def validate(self, data):
+        """Who may make whom: the super admin makes anyone, in any branch; a branch manager makes
+        printers, store keepers and sales people in their own branch only."""
+        actor, u = self.context["request"].user, self.instance
+        role = data.get("role", u.role if u else User.Role.SALES)
+        bosses = (User.Role.OWNER, User.Role.MANAGER)
+        if u is not None and u.pk == actor.pk:
+            if "role" in data and data["role"] != u.role:
+                raise serializers.ValidationError({"role": "You can't change your own job."})
+            if data.get("is_active") is False:
+                raise serializers.ValidationError({"is_active": "You can't switch off your own account."})
+            if "branch" in data and data["branch"] != u.branch:
+                raise serializers.ValidationError({"branch": "You can't move yourself to another branch."})
+        if not actor.is_admin:
+            if role in bosses or (u is not None and u.pk != actor.pk and (u.role in bosses or u.is_superuser)):
+                raise serializers.ValidationError({"role": "Only the super admin can create or change managers and super admins."})
+            data["branch"] = actor.branch  # a manager's team is always in their own branch
+            return data
+        if role == User.Role.OWNER:
+            data["branch"] = None  # the super admin is over every branch
+            return data
+        if "branch" not in data and u is None:
+            s = scope()
+            data["branch"] = Branch.objects.filter(pk=s).first() if s not in (ALL, None) else None
+        branch = data.get("branch", u.branch if u else None)
+        if branch is None and Branch.objects.exists():
+            raise serializers.ValidationError({"branch": "Choose the branch this person works in."})
+        if branch is not None and not branch.is_active and (u is None or data.get("branch") != u.branch):
+            raise serializers.ValidationError({"branch": f"{branch.name} is closed. Reopen it first."})
+        return data
 
     def create(self, data):
         password = data.pop("password", None)
@@ -70,10 +114,20 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class ExamSerializer(serializers.ModelSerializer):
+    def to_representation(self, exam):
+        data = super().to_representation(exam)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and not user.is_superuser and user.role in (User.Role.STORE, User.Role.SALES):
+            data.pop("ordered_qty", None)  # counts are blind: no number to copy from
+        return data
+
     class Meta:
         model = Exam
-        fields = ["id", "name", "ordered_qty", "price", "pages", "sides", "numbered", "note", "exam_date", "created_at", "closed_at"]
-        read_only_fields = ["closed_at"]
+        fields = ["id", "name", "ordered_qty", "price", "pages", "sides", "numbered", "note", "exam_date", "created_at", "closed_at",
+                  "series", "level", "order_no"]
+        # Term exam classes are made through /api/series/, so their price follows the round's price bands.
+        read_only_fields = ["closed_at", "series", "level", "order_no"]
 
 
 class PrintStartSerializer(serializers.ModelSerializer):
@@ -174,15 +228,27 @@ class IssueSerializer(serializers.ModelSerializer):
     sales_name = serializers.CharField(source="sales.display_name", read_only=True)
     by = serializers.CharField(source="created_by.display_name", read_only=True, default="")
 
+    disputed = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = Issue
-        fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "accepted_at", "created_at", "by"]
-        read_only_fields = ["accepted_at"]
+        fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "accepted_at", "created_at", "by",
+                  "sales_count", "count_tries", "disputed"]
+        read_only_fields = ["accepted_at", "sales_count", "count_tries"]
+
+    def to_representation(self, issue):
+        data = super().to_representation(issue)
+        request = self.context.get("request")
+        if request is not None and request.user.role == User.Role.SALES and not request.user.is_superuser and not issue.accepted_at:
+            # Blind count: until their own count matches, the sales person doesn't see how many were issued.
+            data["qty"] = data["serials"] = None
+        return data
 
     def validate(self, data):
         not_closed(data["exam"])
         if data["sales"].role != User.Role.SALES:
             raise serializers.ValidationError("Copies can only be issued to a sales person.")
+        same_branch(data["sales"], data["sales"].display_name)
         stats = Ledger().exam_stats(data["exam"])
         if data["qty"] > stats["in_store"]:
             raise serializers.ValidationError(f"Only {stats['in_store']:,} copies are in the store.")
@@ -200,6 +266,7 @@ class ReturnSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         not_closed(data["exam"])
+        same_branch(data["sales"], data["sales"].display_name)
         holding = Ledger().sales_stats(data["sales"].id)["per_exam"].get(data["exam"].id, 0)
         if data["qty"] > holding:
             raise serializers.ValidationError(f"{data['sales'].display_name} holds only {holding:,} copies of this exam.")
@@ -296,6 +363,10 @@ class CashSerializer(serializers.ModelSerializer):
     class Meta:
         model = CashHandover
         fields = ["id", "sales", "sales_name", "amount", "created_at", "by"]
+
+    def validate(self, data):
+        same_branch(data["sales"], data["sales"].display_name)
+        return data
 
 
 class OwnerHandoverSerializer(serializers.ModelSerializer):

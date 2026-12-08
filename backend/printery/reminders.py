@@ -11,9 +11,10 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import Branch, User
 
-from .models import CashHandover, DayClose, DebtNote, Notification, OwnerHandover
+from .branching import ALL, use_branch
+from .models import CashHandover, CopyRequest, DayClose, DebtNote, ExamSeries, Notification, OwnerHandover
 from .notify import OWNER, SALES, STORE, people, tell
 from .services import Ledger, ugx
 from .whatsapp import send_debt_reminder, whatsapp_enabled
@@ -27,6 +28,7 @@ PRINT_POST_REMIND, PRINT_POST_OWNER = 3 * H, 6 * H
 COUNT_REMIND, COUNT_OWNER = 24 * H, 48 * H
 ACCEPT_REMIND, ACCEPT_OWNER = 24 * H, 48 * H
 CASH_HELD = 48 * H
+COPY_REQUEST_REMIND = 24 * H
 DAY_CLOSE_HOUR, DAY_CLOSE_OWNER_HOUR = 19, 21  # Kampala time
 
 
@@ -68,17 +70,30 @@ def debtors(L, today):
 
 
 def run_reminders(now=None):
+    """Each branch on its own: its people are reminded, and its manager (or the super admin) told."""
+    ids = list(Branch.objects.filter(is_active=True).values_list("id", flat=True)) or [ALL]
+    sent = 0
+    for b in ids:
+        with use_branch(b):
+            sent += branch_reminders(now)
+    return sent
+
+
+def branch_reminders(now=None):
     now = now or timezone.now()
     local = timezone.localtime(now)
     today = local.date()
     L = Ledger()
     owners = people(OWNER)
+    owners_urgent = people(OWNER, level=URGENT)  # urgent ones reach the super admin too
     store = people(STORE)
     sent = 0
 
     def send(recipients, title, body, link, level, key):
         nonlocal sent
-        tell(recipients, title, body, link, level, key=key)
+        if level == URGENT and any(u in owners for u in recipients):
+            recipients = list(recipients) + owners_urgent
+        tell(recipients, title, body, link, level, key=key, automatic=True)
         sent += 1
 
     # 1. Printing started but not posted
@@ -115,8 +130,8 @@ def run_reminders(now=None):
         age, exam = now - x.created_at, L.exams.get(x.exam_id)
         name = exam.name if exam else "an exam"
         if age > ACCEPT_REMIND:
-            send([L.users[x.sales_id]], f"Accept the {x.qty:,} copies of {name}",
-                 "Count them and tap “I received” on your field screen. If the number is wrong, tell the store keeper.",
+            send([L.users[x.sales_id]], f"Count and accept your copies of {name}",
+                 "Count them and enter how many you received on your field screen.",
                  "/field", ACTION, f"rem:issue:{x.id}:1")
         if age > ACCEPT_OWNER:
             recipients = owners + ([L.users[x.created_by_id]] if x.created_by_id in L.users else [])
@@ -134,7 +149,7 @@ def run_reminders(now=None):
             send([u] + owners, f"{u.display_name} is holding {ugx(st['cash_held'])} cash",
                  f"No cash handed to the store for {hours(now - since) // 24} days. Hand it in today.",
                  "/cash", URGENT, f"rem:cash:{u.id}:{today}")
-    for k in [u for u in L.users.values() if u.role == User.Role.STORE and u.is_active]:
+    for k in L.staff(User.Role.STORE):
         held = L.store_cash(k.id)["held"]
         if held <= 0:
             continue
@@ -181,13 +196,45 @@ def run_reminders(now=None):
 
     # 7. Exams long past their date with copies still out
     for exam in L.exams.values():
-        if exam.closed_at or not exam.exam_date or exam.exam_date > today - timedelta(days=7):
-            continue
+        if exam.closed_at or exam.series_id or not exam.exam_date or exam.exam_date > today - timedelta(days=7):
+            continue  # term exams close as a whole (8)
         st = L.exam_stats(exam)
         if st["with_sales"] > 0 or st["in_store"] > 0:
             send(owners, f"Close {exam.name}?", f"The exam was on {exam.exam_date:%d %b}. {st['in_store']:,} copies in store, "
                  f"{st['with_sales']:,} with sales people. Collect them, then close the exam to lock its records.",
                  "/owner", ACTION, f"rem:examclose:{exam.id}")
+
+    # 8. Term exams: past their date and not closing yet; closing but stuck for a day or more (daily, saying what is left)
+    from .term_close import term_check
+    for series in ExamSeries.objects.filter(closed_at__isnull=True):
+        if not series.closing_started_at:
+            if series.exam_date and series.exam_date <= today - timedelta(days=14):
+                send(owners, f"Close {series.title}?", f"The exam was on {series.exam_date:%d %b}. Start closing on the Term exams screen "
+                     "so every copy and every shilling is accounted for.", "/owner/series", ACTION, f"rem:termclose:{series.id}")
+            continue
+        if now - series.closing_started_at < 24 * H:
+            continue
+        check = term_check(series, L)
+        if check["blockers"]:
+            todo = "; ".join(f"{b['what']} ({b['who']})" for b in check["blockers"][:3])
+            more = len(check["blockers"]) - 3
+            send(owners, f"{series.title} is still not closed", todo + (f"; and {more} more." if more > 0 else "."),
+                 "/owner/series", ACTION, f"rem:termclosing:{series.id}:{today}")
+            if any("final count" in b["what"] for b in check["blockers"]):
+                send(store, f"Final count for {series.title} is not finished", "Count the copies left of each class on the Store screen.",
+                     "/store", ACTION, f"rem:termcount:{series.id}:{today}")
+        else:
+            send(owners, f"{series.title} is ready to close", "Everything is accounted for. Close it on the Term exams screen.",
+                 "/owner/series", ACTION, f"rem:termready:{series.id}")
+
+    # 9. Requests for more copies waiting a day: schools are waiting for an answer
+    from .copy_requests import class_name
+    for r in CopyRequest.objects.filter(status=CopyRequest.Status.PENDING).select_related("exam", "exam__series", "created_by"):
+        age = now - r.created_at
+        if age > COPY_REQUEST_REMIND:
+            send(owners, f"{r.created_by.display_name if r.created_by else 'Someone'} is waiting: {r.qty:,} more copies of {class_name(r.exam)}",
+                 f"Asked {hours(age)} hours ago" + (f" for {r.schools}" if r.schools else "") + ". Approve it or turn it down on Overview.",
+                 "/owner#requests", ACTION, f"rem:copyreq:{r.id}")
     return sent
 
 

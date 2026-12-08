@@ -2,9 +2,10 @@
 import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, Disclosure, ErrorNote, Kpi, PageHead, Pill, useAction, useToast } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, branchHeaders, download } from "@/lib/api";
 import { fmt, today, when } from "@/lib/format";
-import { useData } from "@/lib/session";
+import { type Me, isAdmin, useData } from "@/lib/session";
+import { ManagerReportDownload } from "@/components/SalesReport";
 
 type Totals = { value: number; collected: number; costs: number; commission: number; profit: number; debt: number; copies: number; schools: number };
 type ExamRow = { id: number; name: string; sold: number; value: number; collected: number; debt: number; costs: number; profit: number; closed: boolean };
@@ -26,10 +27,10 @@ function presets() {
 }
 
 export default function ReportsPage() {
-  return <Shell allow={["owner"]}>{() => <Reports />}</Shell>;
+  return <Shell allow={["owner"]}>{(me) => <Reports me={me} />}</Shell>;
 }
 
-function Reports() {
+function Reports({ me }: { me: Me }) {
   const ranges = useMemo(presets, []);
   const [range, setRange] = useState<[string, string]>(ranges["This month"]);
   const [from, to] = range;
@@ -40,16 +41,24 @@ function Reports() {
   const toast = useToast();
   const { busy, run } = useAction();
   const d = rep.data;
+  const users = useData<{ id: number; role: string; is_active: boolean; first_name: string; last_name: string; username: string }[]>("users");
+  const printers = (users.data ?? []).filter((u) => u.role === "printer" && u.is_active)
+    .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
+  const managers = (users.data ?? []).filter((u) => u.role === "manager" && u.is_active)
+    .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
+  const storeKeepers = (users.data ?? []).filter((u) => u.role === "store" && u.is_active)
+    .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
   const reload = () => { rep.reload(); expenses.reload(); };
 
-  async function downloadExcel() {
+  async function downloadExcel(asPdf = false) {
     try {
-      const res = await fetch(`/api/reports/excel/${q ? "?" + q : ""}`, { credentials: "same-origin" });
+      const query = [q, asPdf ? "file=pdf" : ""].filter(Boolean).join("&");
+      const res = await fetch(`/api/reports/excel/${query ? "?" + query : ""}`, { credentials: "same-origin", headers: branchHeaders() });
       if (!res.ok) throw new Error();
       const blob = await res.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `printery-report-${from || "start"}-to-${to || today()}.xlsx`;
+      a.download = `printery-report-${from || "start"}-to-${to || today()}.${asPdf ? "pdf" : "xlsx"}`;
       a.click();
       URL.revokeObjectURL(a.href);
     } catch { toast("Could not download the report. Try again."); }
@@ -60,8 +69,9 @@ function Reports() {
       <ErrorNote error={rep.error} />
       <PageHead title="Reports" sub="Sales are counted by the date of the school visit; costs by the date you enter. Debts are what schools owe today.">
         <div className="row noprint">
-          <button type="button" className="ghost" onClick={downloadExcel}>Download Excel</button>
-          <button type="button" className="ghost" onClick={() => window.print()}>Print / PDF</button>
+          <button type="button" className="ghost" onClick={() => downloadExcel()}>Download Excel</button>
+          <button type="button" className="ghost" onClick={() => downloadExcel(true)}>Download PDF</button>
+          <button type="button" className="ghost" onClick={() => window.print()}>Print</button>
         </div>
       </PageHead>
 
@@ -132,8 +142,39 @@ function Reports() {
             { label: "Commission", cell: (s) => <>{fmt(s.commission)} <span className="mini">({s.commission_percent}%)</span></> },
             { label: "Debts open", cell: (s) => fmt(s.open_debt), bad: (s) => s.open_debt > 0 },
             { label: "Overdue", cell: (s) => fmt(s.overdue_debt), bad: (s) => s.overdue_debt > 0 },
+            { label: "Their report", cell: (s) => <button type="button" className="ghost noprint"
+                onClick={() => download(`sales-report/?${q || "period=all"}&sales=${s.id}&file=pdf`, `sales-report-${s.name}.pdf`).catch((e) => toast(e.message))}>PDF</button> },
           ]} />
+        <p className="mini noprint" style={{ margin: 0 }}>Each sales person&apos;s PDF covers this page&apos;s period: what they received, sold to each school, collected, handed in and are still owed.</p>
       </section>
+
+      <section className="block noprint"><h2>{isAdmin(me) ? "Your report" : "Your manager's report"}</h2>
+        <p className="sub" style={{ margin: 0 }}>A PDF of {isAdmin(me) ? "the branch chosen at the top (or every branch, compared side by side)" : "your branch"}: money, where the cash is, debts, each member of staff and the problems the checks find today. Then what you did: exams ordered, paper given, cash confirmed, expenses, discounts, counts, records cancelled and term exams closed.</p>
+        <ManagerReportDownload />
+        {isAdmin(me) && managers.length > 0 && <>
+          <p className="mini" style={{ margin: "10px 0 0" }}>Each branch manager&apos;s report, for this page&apos;s period:</p>
+          <div className="row">{managers.map((u) => (
+            <button key={u.id} type="button" className="ghost"
+              onClick={() => download(`manager-report/?${q || "period=all"}&manager=${u.id}&file=pdf`, `manager-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}: PDF</button>
+          ))}</div>
+        </>}
+      </section>
+
+      {storeKeepers.length > 0 && <section className="block noprint"><h2>Store keepers</h2>
+        <p className="sub" style={{ margin: 0 }}>Each store keeper&apos;s PDF for this page&apos;s period: copies counted, issued and taken back, whether sales people&apos;s counts matched, and cash received and handed over.</p>
+        <div className="row">{storeKeepers.map((u) => (
+          <button key={u.id} type="button" className="ghost"
+            onClick={() => download(`store-report/?${q || "period=all"}&store=${u.id}&file=pdf`, `store-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}: PDF</button>
+        ))}</div>
+      </section>}
+
+      {printers.length > 0 && <section className="block noprint"><h2>Printers</h2>
+        <p className="sub" style={{ margin: 0 }}>Each printer&apos;s PDF for this page&apos;s period: every job with the copier meter before and after, copies, extra pages, spoilt sheets, paper used and any gaps in the meter.</p>
+        <div className="row">{printers.map((u) => (
+          <button key={u.id} type="button" className="ghost"
+            onClick={() => download(`printer-report/?${q || "period=all"}&printer=${u.id}&file=pdf`, `printer-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}: PDF</button>
+        ))}</div>
+      </section>}
 
       <div className="split">
         <section className="block"><h2>Top schools</h2>

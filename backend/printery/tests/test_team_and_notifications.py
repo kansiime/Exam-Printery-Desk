@@ -41,7 +41,7 @@ def test_everyone_in_the_chain_is_told(api, team, django_capture_on_commit_callb
     printed = Notification.objects.get(recipient=team["owner"], title__contains="printed 98")
     assert "Meter 1,000 → 1,786" in printed.body and len(printed.photos) == 2 and printed.photos[0].startswith("/media/")
     assert any("is printed" in t for t in titles(team["store"])) and any("is printed" in t for t in titles(team["store2"]))
-    assert any("issued you 40" in t for t in titles(team["sales"])) and titles(team["sales2"]) == []
+    assert any("gave you copies of" in t for t in titles(team["sales"])) and titles(team["sales2"]) == []
 
 
 def test_extra_pages_ring_the_owner_once(api, team, django_capture_on_commit_callbacks):
@@ -75,7 +75,7 @@ def test_notifications_are_private_and_can_be_marked_read(api, team, django_capt
     with django_capture_on_commit_callbacks(execute=True):
         full_flow(api, team)
     mine = api["sales"].get("/api/notifications/").data
-    assert mine["unread"] == 1 and "issued you" in mine["items"][0]["title"]
+    assert mine["unread"] == 1 and "gave you copies" in mine["items"][0]["title"]
     assert api["sales"].post("/api/notifications/read/", {}, format="json").status_code == 200
     assert api["sales"].get("/api/notifications/").data["unread"] == 0
     assert api["owner"].get("/api/notifications/").data["unread"] > 0

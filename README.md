@@ -8,17 +8,48 @@ A system for running an exam printery when the owner is not always there. It tra
 
 | Role | Screens | What they do |
 |---|---|---|
-| **Owner** | Overview, Fraud checks, Printing, Store, Debts, Schools, Cash, Team | Posts print orders and prices, creates worker accounts, approves discounts, confirms cash, cancels wrong records, sees everything |
-| **Printer** | Printing | Records the copier meter reading and a photo before and after every job, plus copies printed and spoilt sheets |
-| **Store keeper** | Store, Cash | Folds and counts copies (without seeing the printer's figure), records serial numbers, issues copies to sales people, takes returns, receives cash from sales people and hands it to the owner |
-| **Sales person** | My field, Debts | Accepts issued copies, records each school sale (school, copies, price, payment, delivery note number and photo, serials), collects debts |
+| **Super admin (owner)** | Branches, plus every manager screen | Creates branches and gives each a manager, adds anyone to any branch, works in one branch at a time (picker at the top) or looks at all branches together, gets every urgent warning from every branch |
+| **Branch manager** | Overview, Term exams, Fraud checks, Printing, Store, Debts, Schools, Cash, Reports, Team, Change history, QR stickers, Pilot week (for their branch only) | Runs one branch: posts print orders and prices, creates the branch's printer, store and sales accounts, approves discounts, confirms cash, cancels wrong records, gets the branch's alerts |
+| **Printer** | Printing, My activity | Records the copier meter reading and a photo before and after every job, plus copies printed and spoilt sheets |
+| **Store keeper** | Store, Cash, My activity | Folds and counts copies (without seeing how many were ordered or printed), records serial numbers, issues copies to sales people, takes returns, receives cash from sales people and hands it to the manager |
+| **Sales person** | My field, Debts, My activity | Counts the copies the store gives them and enters that number (they don't see the store's number); only a matching count makes the copies theirs. Records each school sale (school, copies, price, payment, delivery note number and photo, serials), collects debts |
+
+### Term exams (BOT, MOT, EOT)
+- On **Term exams**, the manager orders a Beginning, Mid or End of Term exam (term and year) with copies and pages per copy for each class: Baby class (B), Middle class (M), Top class (T), P.1 to P.7. “Fill all classes” puts the same number in every class.
+- Two prices per exam: one for Baby class to P.3, one for P.4 to P.7. Changing them applies to open orders; sales already made keep their price.
+- More copies during the term (for some classes) are an **extra order**: order 2, 3… of the same exam.
+- Each class of each order is its own print order, so printing, store counts, issuing, sales and every fraud check work as for any print order. Printers get one alert per order.
+- **Download Excel** for one exam: Summary, By class, By price band (B–P.3 and P.4–P.7), By order, Printing jobs (meter readings, pages, extra pages, sheets of paper), Store, Schools (copies by class, what each paid and owes), Sales people (copies by class), Debts (every unpaid sale: school, phone, class, order, amount owed, promised date, days since sale, overdue, who sold it), Copies with sales people (issued, counted and accepted, waiting for their count, wrong counts, returned, sold, still holding), Sales. Each extra order is its own line, so a first order of 400 for every class followed by P.7 orders of 300 and 200 on other days shows P.7 as 3 orders and 900 copies on By class, and as three dated lines on By order.
+- **Printed per term** (manager and admin): everything printed in a school term. Shows copies, pages, sheets of paper and spoilt sheets for term exams (BOT, MOT and EOT together), other print orders and other copier jobs; term exams class by class with BOT, MOT and EOT side by side; each term exam; by printer, by copier and week by week; and paper given against paper used. Term exams always count in their own term; other printing counts by the date it was printed, within the term's dates (Term 1 January–April, Term 2 May–August, Term 3 September–December, until you set the real dates on that screen). **Download Excel** has all of this plus every term side by side.
+- **PDF reports**: every Excel report (a term exam, every term exam compared, printed per term, the business report on Reports) also has **Download PDF**: the same sheets as tables on the business letterhead, with page numbers, totals and wide tables on landscape pages.
+- **Sales person's report (PDF or Excel)**: on **My field work**, a sales person picks a period (this term, this month, last month, all time, or chosen dates) and downloads a PDF of: copies received from the store and returned; what they sold, by exam and class and by school; every sale (date, school, copies, price, paid, cash or mobile money, delivery note, serials, what is still owed); debt payments they collected; cash handed to the store; commission; copies and cash with them now; schools that still owe them; and their day closes. The manager gets anyone's from **Reports → Sales people → PDF**, for the period shown there.
+- **Store keeper's report (PDF or Excel)**: on the Store screen, a store keeper picks a period and downloads a PDF of: copies they folded and counted from the printers, copies issued to each sales person and whether the sales person's own count matched, returns, final counts at close of term, stock in the store now, cash received from sales people and handed to the manager (confirmed or not), and day closes they checked. Like the Store screen it never shows how many were ordered or printed; classes in a final count are left out of the store keeper's copy until the count is finished. The manager gets any store keeper's from **Reports → Store keepers**.
+- **Printer's report (PDF or Excel)**: on the Printing screen, a printer picks a period and downloads a PDF of every job they did: when it started and finished, the copier meter before and after, copies printed, the pages those copies and the spoilt sheets need, extra pages the meter counted above that, and a check on each job (extra pages, missing meter photo, not finished). It also has totals by exam and class, by copier and by day, other copier work, paper used against paper given, and any gap or overlap in the meter next to their jobs. It never shows what the store counted. The manager gets any printer's from **Reports → Printers**. Sample: `docs/sample-printer-report-Peter-Okello.pdf`.
+- **Manager's report (PDF or Excel)**: on **Reports**, a branch manager downloads a PDF for a period with two parts. First, the branch: copies printed and sold, sales, money collected, costs, commission and profit; where the cash is today (with sales people, with the store, handed over and not confirmed); what schools owe and how much is overdue; one line for each member of staff (what they did, what they hold now, what to watch); and every problem the system's checks find today. Second, what the manager did: exams ordered, paper given, cash confirmed, expenses, discounts approved or refused (and the value given away), stock counts, school checks, records cancelled with the reason, reported mistakes dismissed, debt payments and notes, and term exams closed. The super admin gets their own report for the branch chosen at the top of the screen, or for every branch with a **By branch** comparison sheet, and any branch manager's report from the same panel. Sample: `docs/sample-manager-report-Mary-Achieng.pdf`.
+- **Request more copies**: only the branch manager or the super admin places print orders. When schools want more, a sales person (on **My field work**) or a store keeper whose stock is running low (on **Store**) taps **Request more copies**, picks the exam and class, enters how many and for which schools, and sends it. The manager is alerted (the super admin gets a copy) and sees it at the top of **Overview** with how that class stands: copies ordered, printed, in the store, with sales people and sold. **Approve and print** places the extra order for that class (it becomes the next order of the term exam, e.g. P.7 order 4, or "(more copies 1)" for other exams) and alerts the printer; the manager can approve fewer copies than asked. **Turn down** needs a reason. The person who asked is told either way, can follow their requests and withdraw one still waiting. If a request waits a day the manager is reminded. No requests while a term exam is closing or closed. Store keepers and sales people still never see how many were ordered or printed. Each manager's decisions are listed in their manager's report.
+- **Weekly reports, sent automatically**: every Monday from 7am (Kampala time), each person gets their own report for last week (Monday to Sunday): sales people their sales report, store keepers their store report (blind, as on their screen), printers their printing report, branch managers their manager's report and the super admin a report covering every branch. Each PDF is kept on the **Weekly reports** screen (everyone has it in their menu), and the person gets a message in the app and on their phone. If email is set up, it is also emailed as a PDF to everyone with an email address on **Team**. A manager is told when their staff's reports are ready and can open them; the super admin gets one message listing every report sent, and can open them all. A missed Monday is caught up the next time the app is used, and nobody gets the same week twice. **Send last week's now** (managers and super admin) sends any that are missing. Settings: `WEEKLY_REPORTS=0` turns them off; `WEEKLY_REPORT_DAY` (0 = Monday) and `WEEKLY_REPORT_HOUR` change when; for email set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` and `DEFAULT_FROM_EMAIL` (for Gmail: `smtp.gmail.com`, port 587 and an app password). They go out while anyone uses the app; to send them even when nobody does, also run `python manage.py send_weekly_reports` from a scheduled job (the Render blueprint already adds it to the evening summary job). The PDFs are kept in the database, so the scheduled job can make them on its own machine.
+- **Close of term**: when a BOT, MOT or EOT is done, the manager taps **Close this term exam → Start closing**. Store keepers then count the copies of each class left in the store *without seeing the records' number* (their stock figures for that exam are hidden while it closes), and sales people are told to return copies and hand over cash. The screen lists everything that still stops it closing, each with the person who must act: orders never printed, unfinished printing, store counts not done, copies a sales person hasn't counted or still holds, discounts waiting, cash still with a sales person or store keeper, and cash handovers the manager hasn't confirmed. Copies that can no longer be found (printed but not counted by the store, or missing in the final count) are named against the printer, store keeper or counter involved; closing with them needs a written note and "I accept these gaps". Closing locks every class and order of the exam (debts can still be paid); reopening needs a reason. A reminder goes out daily while closing is stuck, and the exam Excel has **Term close** and **Close checklist** sheets.
+- **Compare every term exam** in one Excel (optionally one year): copies ordered, copies printed, pages printed, sheets of paper, copies sold, sales value, money collected and debts, each exam by class, plus BOT/MOT/EOT by year.
+
+### Branches
+- Every record (print orders, printing, store counts, sales, schools, cash, debts, expenses…) belongs to one branch. Managers and workers see and change only their own branch's records, even by guessing a record's number; a store keeper can only issue copies to sales people of their own branch.
+- The super admin picks a branch at the top of the screen to work in it, or **All branches** to see them together (fraud checks then name the branch of each warning). Recording or changing anything needs one branch chosen.
+- A branch's alerts go to its manager. The super admin gets them too when the branch has no manager, and always gets urgent warnings.
+- Closing a branch (Branches → Edit) keeps its records but stops its people signing in.
+- Upgrading a system that already has data: everything recorded so far, and every worker, moves into a new **Main branch**. On a new system, the first branch the super admin adds takes in anything recorded before it.
+
+### Accountability
+- Every record keeps who made it, and every change is kept (old → new value) in **Change history**, filtered by person and kind of record.
+- Every sign-in is recorded, also wrong passwords, with the device and address.
+- Each worker has **My activity**: everything done under their name and each sign-in to their account, so they can spot anything that wasn't them. Managers see everyone in their branch; on **Team**, “See what they did” opens one person's history.
 
 Stock flow: **print order → printed → counted by store → issued → sold or returned**.
 Cash flow: **school → sales person → store keeper → owner (confirmed)**. Mobile money goes straight to the business number and is matched against the owner's statement.
 
 ### Fraud checks
 - **Copier meter:** pages printed must equal copies × pages per copy + spoilt sheets, and every meter page must belong to a recorded job (gaps are flagged). Readings come with photos.
-- **Blind count:** the store keeper counts without seeing the printer's number; differences are flagged.
+- **Blind count:** the store keeper counts without seeing the printed or ordered number; differences are flagged.
+- **Blind count by the sales person:** the sales person counts what the store gave them and types the number without seeing it. A different number accepts nothing and urgently alerts the store keeper and manager to recount together; the Excel shows every wrong count.
 - **Serial numbers:** counted range, issued ranges, ranges sold to each school. Flags numbers outside the counted range (extra printing), numbers sold twice, and numbers sold by someone never issued them.
 - **Paper:** reams given by the owner vs sheets used by the meter, checked in surprise counts.
 - **Surprise stock counts** by the owner, with the expected figures hidden until saved.
@@ -43,7 +74,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 export DJANGO_DEBUG=1 DJANGO_SECURE_COOKIES=0
 python manage.py migrate
-python manage.py create_demo_team --password choose-a-password   # owner, printer, store, musa, sarah
+python manage.py create_demo_team --password choose-a-password   # owner (super admin), and in "Main branch": manager, printer, store, musa, sarah
 python manage.py runserver 8000
 
 # 3. Frontend (new terminal)
@@ -52,9 +83,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and sign in as `owner`, `printer`, `store`, `musa` or `sarah`.
+Open http://localhost:3000 and sign in as `owner`, `manager`, `printer`, `store`, `musa` or `sarah`.
 
-On the real system, create the owner with `python manage.py createsuperuser`. The owner then creates everyone else on the **Team** screen.
+On the real system, create the owner (super admin) with `python manage.py createsuperuser`. The owner adds branches on **Branches**, and each branch's manager on **Team**; managers then add their own workers.
 
 Tests: `cd backend && python -m pytest` (the full process, every fraud check, offline retries and role permissions).
 
@@ -75,7 +106,7 @@ The repository includes `render.yaml`, a Render Blueprint that creates everythin
    - `DATABASE_URL`: the Neon connection string (Render asks twice, once for the API and once for the cron job; paste the same one)
    - `BUSINESS_NAME`: your printery's name
    - `OWNER_USERNAME` and `OWNER_PASSWORD`: your owner login, created on the first deploy (password 8+ characters)
-   - `OWNER_PHONE`: for the daily summary (07XXXXXXXX)
+   - `OWNER_PHONE`: for the daily summary and urgent-alert SMS to the super admin (07XXXXXXXX)
    - `AT_API_KEY` and `AT_SENDER_ID`: leave empty until you have Africa's Talking
 3. Click **Apply**. The first build takes about 5–10 minutes.
 4. Open the **exam-printery-app** URL (for example `https://exam-printery-app.onrender.com`), sign in as the owner, and add your workers on the **Team** screen.
@@ -113,6 +144,7 @@ Everyone gets in-app notifications for their part of the work, with a loud alarm
 | Store keepers (all of them) | An exam is printed and ready to fold and count |
 | A sales person | Copies are issued to them, returns or cash from them are recorded, a discount is decided |
 | A store keeper | Their issue is accepted, the owner confirms their cash handover |
+| **Super admin** | **A copy of every alert above, from every branch.** Each copy starts with the branch name and says who it was sent to. The admin isn't copied on their own actions, and a repeated warning is copied only once. **Urgent alerts also come by SMS** to the admin's phone (set on Team, or `OWNER_PHONE`); set `ADMIN_URGENT_SMS=0` to stop the SMS |
 
 The app checks for news every 20 seconds while it is open, and screens refresh by themselves. Phones only allow sound after the first tap on the page. With the browser allowed to show notifications, they also appear when the app is in the background. When the app is fully closed nothing rings; that needs Web Push (a possible next step) or SMS.
 
@@ -128,7 +160,7 @@ The app checks for news every 20 seconds while it is open, and screens refresh b
 | Day not closed | Sales person from 19:00, owner from 21:00 |
 | Exam a week past its date with copies still out | Owner: collect them and close the exam |
 
-Reminders run every few minutes while anyone has the app open. To run them even when nobody does, add a scheduled job: `python manage.py run_reminders` (for example a Render Cron Job every 30 minutes).
+Reminders run every few minutes while anyone has the app open. To run them even when nobody does, add a scheduled job: `python manage.py run_reminders && python manage.py send_weekly_reports` (for example a Render Cron Job every 30 minutes). The second sends the weekly reports on Monday mornings and does nothing the rest of the week.
 
 ## End-of-day closing and closing exams
 
@@ -155,6 +187,7 @@ When an exam is finished, the owner taps **Close exam** on the Overview. Its rec
 ## Debt follow-up: notes, promises and WhatsApp
 
 On **Debts**, each school that owes has:
+- **A school's full account**: tap a school's name on Debts (or **See all details**, or **Account** on Schools). It shows the school's contact and who sells to them; what it bought, paid, owes and how much is overdue; the last payment; how old the debts are; the latest promise and whether it was kept, broken or is still waiting. Each sale is listed with date, exam and class, copies × price, delivery note number and photo, serials, any discount, the school's SMS reply, the promised date, days overdue, and every payment against it (date, amount, cash or mobile money with its ID, who recorded it, receipt). A **statement** lists every sale and payment in date order with the running balance. Notes, WhatsApp reminders and the manager's checks follow. **Statement PDF** gives a statement of account on the business letterhead to send or hand to the school (also on each school's card on Debts); **Download Excel** gives the same on sheets. A sales person sees only their own sales to the school.
 - **Add note or promise**: write what the school said, with an optional promised amount and date. Reminders then follow the newest promised date, and if the date passes without that amount being paid, the owner and sales person get an urgent "promise broken" alert.
 - **Remind on WhatsApp**: opens WhatsApp with a ready-written reminder to the school's phone (works on any phone, no setup).
 - **Call** and **Record payment**.

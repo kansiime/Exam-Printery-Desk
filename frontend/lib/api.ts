@@ -13,6 +13,32 @@ export class ApiError extends Error {
 
 export class OfflineError extends Error {}
 
+// The super admin chooses which branch to work in (empty = all branches). Everyone else always
+// works in their own branch: the server ignores this for them.
+const BRANCH_KEY = "printery-branch";
+export function getBranch(): string {
+  try { return localStorage.getItem(BRANCH_KEY) ?? ""; } catch { return ""; }
+}
+export function setBranch(id: string) {
+  try { id ? localStorage.setItem(BRANCH_KEY, id) : localStorage.removeItem(BRANCH_KEY); } catch {}
+}
+/** Headers for a plain fetch (downloads) that must stay in the chosen branch. */
+export const branchHeaders = (): Record<string, string> => (getBranch() ? { "X-Branch": getBranch() } : {});
+
+/** Download a file (e.g. an Excel report) from the API and save it under the server's file name. */
+export async function download(path: string, fallbackName: string) {
+  const [route, query] = path.split("?");
+  const url = "/api/" + route.replace(/^\/+|\/+$/g, "") + "/" + (query ? "?" + query : "");
+  const res = await fetch(url, { credentials: "same-origin", headers: branchHeaders() });
+  if (!res.ok) throw new ApiError(res.status, "Could not download the file. Try again.");
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 function cookie(name: string) {
   return document.cookie.split("; ").find((c) => c.startsWith(name + "="))?.split("=")[1] ?? "";
 }
@@ -32,7 +58,7 @@ function messageFrom(data: unknown): [string, Record<string, string>] {
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
   const method = opts.method ?? (opts.body || opts.form ? "POST" : "GET");
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json", ...branchHeaders() };
   if (method !== "GET") {
     if (!cookie("csrftoken")) await fetch("/api/auth/csrf/", { credentials: "same-origin" }).catch(() => undefined);
     headers["X-CSRFToken"] = decodeURIComponent(cookie("csrftoken"));

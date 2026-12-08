@@ -1,16 +1,18 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
-import { CancelOrReport, EmptyCard, ErrorNote, Feed, Kpi, PageHead, PhotoInput, T, useAction, useToast } from "@/components/ui";
+import { CancelOrReport, EmptyCard, ErrorNote, Feed, Kpi, PageHead, PhotoInput, Pill, T, useAction, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmt, today, ugx, when } from "@/lib/format";
 import { discard, flush, listPending, submitVisit } from "@/lib/outbox";
 import { useData } from "@/lib/session";
+import { RequestMoreCopies } from "@/components/CopyRequests";
+import { SalesReportDownload } from "@/components/SalesReport";
 import { CloseMyDay } from "@/components/DayClose";
 import { ReceiptButton, ReceiptDialog } from "@/components/Receipt";
 
 type Holding = { exam: number; name: string; qty: number; price: number; numbered: boolean };
-type Issue = { id: number; exam_name: string; qty: number; created_at: string; by: string };
+type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; sales_count: number | null; count_tries: number; disputed: boolean };
 type Field = { holding: number; sold: number; cash_held: number; debt: number; momo: number; holding_by_exam: Holding[]; pending_issues: Issue[] };
 type School = { id: number; name: string; district: string };
 type Visit = { id: number; school_name: string; exam_name: string; copies: number; paid: number; debt: number; price_status: string; date: string; confirmation: string };
@@ -48,17 +50,25 @@ function FieldScreen() {
   return (
     <>
       <ErrorNote error={sum.error} />
-      <PageHead title="My field work" sub={<>Accept the copies the store gives you, then record every school you visit. With no network, visits save on your phone and send later.</>} />
+      <PageHead title="My field work" sub={<>Count the copies the store gives you and enter the number, then record every school you visit. With no network, visits save on your phone and send later.</>} />
 
       {!!s?.pending_issues.length && (
         <section className="block"><h3>Copies issued to you</h3>
           {s.pending_issues.map((x) => (
             <div className="ticket" key={x.id}>
-              <div className="head"><div className="t"><div className="no">ISSUED {when(x.created_at).toUpperCase()} BY {x.by.toUpperCase()}</div><h3>{x.exam_name}</h3></div><div className="big">{fmt(x.qty)}</div></div>
-              <div className="row">
-                <button type="button" disabled={busy} onClick={() => run(() => api(`issues/${x.id}/accept`, { body: {} }), "Copies accepted").then(reload)}>I received {fmt(x.qty)} copies</button>
-                <span className="mini">If the number is wrong, tell the store keeper before accepting.</span>
-              </div>
+              <div className="head"><div className="t"><div className="no">GIVEN {when(x.created_at).toUpperCase()} BY {x.by.toUpperCase()}</div><h3>{x.exam_name}</h3></div>
+                {x.disputed ? <Pill cls="p-bad">Count didn&apos;t match</Pill> : <Pill cls="p-fold">Count them</Pill>}</div>
+              {x.disputed && <p className="mini" style={{ margin: 0, color: "var(--bad)" }}>You counted {fmt(x.sales_count)}, which is not what the store gave. Count again together with the store keeper. Your manager has been told.</p>}
+              <form className="row" onSubmit={async (e) => {
+                e.preventDefault();
+                const counted = Number(new FormData(e.currentTarget).get("counted"));
+                await run(() => api(`issues/${x.id}/accept`, { body: { counted } }), "Your count matches. The copies are now yours.");
+                reload();
+              }}>
+                <input name="counted" type="number" min={0} inputMode="numeric" required placeholder="How many did you count?" style={{ maxWidth: 220 }} aria-label="Copies you counted" />
+                <button disabled={busy}>Confirm my count</button>
+              </form>
+              <span className="mini">Count every copy yourself. The copies become yours only when your count matches the store&apos;s.</span>
             </div>
           ))}
         </section>
@@ -88,6 +98,13 @@ function FieldScreen() {
       {s && !s.holding_by_exam.length ? <EmptyCard icon="box">You hold no copies right now. Ask the store keeper to issue some, then accept them here to start recording school visits.</EmptyCard> :
       <VisitForm holding={s?.holding_by_exam ?? []} schools={schools.data ?? []} onSaved={(how, id) => { toast(how === "sent" ? "Visit saved" : "No network. Visit saved on your phone and will send later. Send the receipt once it has gone."); if (id) setReceiptFor(id); reload(); refreshOutbox(); }} />}
       {receiptFor && <ReceiptDialog kind="sale" id={receiptFor} onClose={() => setReceiptFor(null)} />}
+
+      <RequestMoreCopies who="sales" />
+
+      <section className="panel"><h3>My sales report</h3>
+        <p className="mini" style={{ margin: 0 }}>A PDF of what you received from the store, sold to each school, collected, handed in, and what schools still owe you.</p>
+        <SalesReportDownload />
+      </section>
 
       <section className="panel"><h3>My recent visits</h3>
         <Feed empty="No visits recorded yet." items={(visits.data ?? []).slice(0, 15).map((v) => ({
