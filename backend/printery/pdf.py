@@ -160,9 +160,12 @@ def sheet_parts(ws):
 def workbook_pdf(wb, title, subtitle=""):
     from reportlab.lib.units import mm
     from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import PageBreak, Paragraph, Spacer
+    from reportlab.platypus import CondPageBreak, PageBreak, Paragraph, Spacer
 
     S = styles()
+    # A heading starts a new page only when there's too little room left under it for a few rows of its table.
+    # (keepWithNext would move a whole long table, leaving a page almost empty.)
+    h2 = ParagraphStyle("h2free", parent=S["h2"], keepWithNext=0)
     widest = max((len(sheet_parts(ws)[1]) for ws in wb.worksheets), default=1)
     buf = BytesIO()
     doc = doc_for(buf, landscape_=widest > 7, title=title)
@@ -179,10 +182,10 @@ def workbook_pdf(wb, title, subtitle=""):
         if not first and len(body) > 25:
             story.append(PageBreak())
         first = False
-        story.append(Paragraph(esc(ws.title), S["h2"]))
-        keep = ParagraphStyle("note", parent=S["muted"], keepWithNext=1)  # a note stays with its table
+        story.append(CondPageBreak(32 * mm))
+        story.append(Paragraph(esc(ws.title), h2))
         for n in notes:
-            story.append(Paragraph(esc(n), keep))
+            story.append(Paragraph(esc(n), S["muted"]))
         if not body:
             story.append(Paragraph("Nothing to show.", S["muted"]))
             continue

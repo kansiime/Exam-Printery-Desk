@@ -182,3 +182,42 @@ def test_first_branch_takes_in_everything_recorded_before(admin):
     assert len(client_for(User.objects.get(username="store")).get("/api/summary/store/").data["exams"]) == 1
     me = client_for(admin).get("/api/auth/me/").data
     assert me["branches"] == [{"id": b.id, "name": "Head office", "is_active": True}]
+
+
+def test_manager_gets_a_pdf_of_the_branch_and_what_they_did(two):
+    import io
+
+    from openpyxl import load_workbook
+
+    from printery.branching import use_branch
+    from printery.manager_report import manager_report
+    from printery.tests.test_flow import post
+    aa, ta = two["aa"], two["ta"]
+    post(aa["owner"], "/api/expenses/", {"date": "2026-11-21", "category": "toner", "amount": 50000, "note": "Toner"})
+    post(aa["store"], "/api/cash/", {"sales": ta["sales"].id, "amount": 40000})
+    h = post(aa["store"], "/api/handovers/", {"amount": 30000})
+    post(aa["owner"], f"/api/handovers/{h['id']}/confirm/", {})
+    paper = post(aa["owner"], "/api/paper/", {"reams": 4})
+    post(aa["owner"], "/api/cancel/", {"type": "paper", "id": paper["id"], "reason": "Typed 4 instead of 2"})
+
+    with use_branch(two["a"].id):
+        r = manager_report(ta["owner"], None, None)
+    m = r["mine"]
+    assert r["branch"] == "Kampala" and r["role"] == "Branch manager"
+    assert [x["exam"] for x in m["ordered"]] == ["S.4 Maths Mock"] and m["confirmed"][0]["amount"] == 30000
+    assert m["expenses"][0]["amount"] == 50000 and m["cancelled"][0]["reason"] == "Typed 4 instead of 2" and m["cancelled"][0]["record"] == "4 reams"
+    assert {s["role"] for s in r["staff"]} == {"Sales person", "Store keeper", "Printer"} and r["branch_totals"]["copies"] == 30
+    assert r["branches"] == []  # only the super admin looking at every branch compares branches
+
+    res = aa["owner"].get("/api/manager-report/?period=all")
+    assert res.status_code == 200 and res.content[:4] == b"%PDF" and "manager-report-" in res["Content-Disposition"]
+    wb = load_workbook(io.BytesIO(aa["owner"].get("/api/manager-report/?period=all&file=xlsx").content))
+    assert wb.sheetnames[:3] == ["Summary", "Staff", "Problems found"]
+    # The super admin: their own, comparing branches, or any manager's.
+    wb = load_workbook(io.BytesIO(two["admin"].get("/api/manager-report/?period=all&file=xlsx").content))
+    assert "By branch" in wb.sheetnames and [c.value for c in wb["By branch"]["A"]][-3:] == ["Kampala", "Mbarara", "Total"]
+    res = two["admin"].get(f"/api/manager-report/?period=all&manager={ta['owner'].id}&file=xlsx")
+    ws = load_workbook(io.BytesIO(res.content))["Summary"]
+    assert any(c.value == "Kampala" for row in ws.iter_rows() for c in row)
+    assert aa["store"].get("/api/manager-report/").status_code == 403
+    assert aa["owner"].get(f"/api/manager-report/?manager={two['tb']['owner'].id}&period=all").status_code == 200  # ignored: own report

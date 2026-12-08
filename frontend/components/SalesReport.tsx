@@ -30,6 +30,11 @@ export function PrinterReportDownload({ printerId, name, compact }: { printerId?
   return <PeriodReport endpoint="printer-report" who={printerId ? `printer=${printerId}` : ""} file={`printer-report${name ? "-" + name : ""}`} compact={compact} />;
 }
 
+/** Download a manager's report (the branch, its staff and problems, and what the manager did) as PDF or Excel. */
+export function ManagerReportDownload({ managerId, name, compact }: { managerId?: number; name?: string; compact?: boolean }) {
+  return <PeriodReport endpoint="manager-report" who={managerId ? `manager=${managerId}` : ""} file={`manager-report${name ? "-" + name : ""}`} compact={compact} />;
+}
+
 function PeriodReport({ endpoint, who, file: fileName, compact }: { endpoint: string; who: string; file: string; compact?: boolean }) {
   const toast = useToast();
   const [kind, setKind] = useState("term");

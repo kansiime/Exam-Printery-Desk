@@ -4,7 +4,8 @@ import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, Disclosure, ErrorNote, Kpi, PageHead, Pill, useAction, useToast } from "@/components/ui";
 import { api, branchHeaders, download } from "@/lib/api";
 import { fmt, today, when } from "@/lib/format";
-import { useData } from "@/lib/session";
+import { type Me, isAdmin, useData } from "@/lib/session";
+import { ManagerReportDownload } from "@/components/SalesReport";
 
 type Totals = { value: number; collected: number; costs: number; commission: number; profit: number; debt: number; copies: number; schools: number };
 type ExamRow = { id: number; name: string; sold: number; value: number; collected: number; debt: number; costs: number; profit: number; closed: boolean };
@@ -26,10 +27,10 @@ function presets() {
 }
 
 export default function ReportsPage() {
-  return <Shell allow={["owner"]}>{() => <Reports />}</Shell>;
+  return <Shell allow={["owner"]}>{(me) => <Reports me={me} />}</Shell>;
 }
 
-function Reports() {
+function Reports({ me }: { me: Me }) {
   const ranges = useMemo(presets, []);
   const [range, setRange] = useState<[string, string]>(ranges["This month"]);
   const [from, to] = range;
@@ -42,6 +43,8 @@ function Reports() {
   const d = rep.data;
   const users = useData<{ id: number; role: string; is_active: boolean; first_name: string; last_name: string; username: string }[]>("users");
   const printers = (users.data ?? []).filter((u) => u.role === "printer" && u.is_active)
+    .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
+  const managers = (users.data ?? []).filter((u) => u.role === "manager" && u.is_active)
     .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
   const storeKeepers = (users.data ?? []).filter((u) => u.role === "store" && u.is_active)
     .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
@@ -143,6 +146,18 @@ function Reports() {
                 onClick={() => download(`sales-report/?${q || "period=all"}&sales=${s.id}&file=pdf`, `sales-report-${s.name}.pdf`).catch((e) => toast(e.message))}>PDF</button> },
           ]} />
         <p className="mini noprint" style={{ margin: 0 }}>Each sales person&apos;s PDF covers this page&apos;s period: what they received, sold to each school, collected, handed in and are still owed.</p>
+      </section>
+
+      <section className="block noprint"><h2>{isAdmin(me) ? "Your report" : "Your manager's report"}</h2>
+        <p className="sub" style={{ margin: 0 }}>A PDF of {isAdmin(me) ? "the branch chosen at the top (or every branch, compared side by side)" : "your branch"}: money, where the cash is, debts, each member of staff and the problems the checks find today. Then what you did: exams ordered, paper given, cash confirmed, expenses, discounts, counts, records cancelled and term exams closed.</p>
+        <ManagerReportDownload />
+        {isAdmin(me) && managers.length > 0 && <>
+          <p className="mini" style={{ margin: "10px 0 0" }}>Each branch manager&apos;s report, for this page&apos;s period:</p>
+          <div className="row">{managers.map((u) => (
+            <button key={u.id} type="button" className="ghost"
+              onClick={() => download(`manager-report/?${q || "period=all"}&manager=${u.id}&file=pdf`, `manager-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}: PDF</button>
+          ))}</div>
+        </>}
       </section>
 
       {storeKeepers.length > 0 && <section className="block noprint"><h2>Store keepers</h2>
