@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { fmt, ugx, when } from "@/lib/format";
 import { useData } from "@/lib/session";
 
-type MeterRow = { exam: string; exam_id: number; machine: string; qty: number; pages: number; meter_before: number; meter_after: number | null; meter_pages: number | null; expected: number; extra: number | null; photo_before: string | null; photo_after: string | null };
+type MeterRow = { exam: string; exam_id: number; machine: string; qty: number; pages: number | null; per_copy: number | null; pages_given: boolean; problem: string; meter_before: number; meter_after: number | null; meter_pages: number | null; expected: number | null; extra: number | null; photo_before: string | null; photo_after: string | null };
 type Weekly = { id: number; name: string; contact: string; copies: number; value: number; paid: number; sellers: string; serials: string };
 type Sale = { latitude: string | null; longitude: string | null; id: number; school_name: string; exam_name: string; note_no: string; copies: number; paid: number; method: string; momo_id: string; sales_name: string; note_photo: string | null; date: string };
 type Audit = { findings: { level: string; text: string }[]; meter: MeterRow[]; gaps: { machine: string; pages: number; after: string; before: string }[];
@@ -39,15 +39,14 @@ function Fraud() {
       <PageHead title="Fraud checks" sub={<>These checks compare records the printer and store keeper can&apos;t both control: the copier meter, paper, serial numbers, surprise counts, mobile money and the schools themselves.</>} />
       <section className="block"><h3>Findings</h3><Findings items={d?.findings ?? []} empty="No problems found in the records so far." /></section>
 
-      <section className="block"><div><h3>Copier meter vs copies posted</h3><p className="sub">Expected pages = copies × pages per copy + spoilt sheets. Tap a photo to check it matches the typed reading.</p></div>
+      <section className="block"><div><h3>Copier meter vs copies posted</h3><p className="sub">Pages per copy = (copier pages − spoilt sheets) ÷ copies posted. For one paper it must be a whole number, and the same for every order of that paper; if not, more was printed than posted. Tap a photo to check it matches the typed reading.</p></div>
         <DataTable<MeterRow> rows={d?.meter ?? []} rowKey={(r) => r.exam_id} empty="No finished print jobs yet."
           columns={[
             { label: "Exam", cell: (r) => <><b>{r.exam}</b><br /><span className="mini">{r.machine} · meter {fmt(r.meter_before)} → {fmt(r.meter_after)}</span></> },
             { label: "Copies", cell: (r) => fmt(r.qty) },
-            { label: "Pages per copy", cell: (r) => fmt(r.pages) },
-            { label: "Expected pages", cell: (r) => fmt(r.expected) },
             { label: "Copier pages", cell: (r) => fmt(r.meter_pages) },
-            { label: "Extra pages", cell: (r) => (r.extra == null ? "–" : (r.extra > 0 ? "+" : "") + fmt(r.extra)), bad: (r) => (r.extra ?? 0) > Math.max(r.pages, 1) },
+            { label: "Pages per copy", cell: (r) => r.per_copy == null ? "–" : String(r.per_copy), bad: (r) => !!r.problem },
+            { label: "Check", cell: (r) => r.problem ? <span className="mini">{r.problem}</span> : "OK", bad: (r) => !!r.problem },
             { label: "Meter before", cell: (r) => <Thumb src={r.photo_before} /> },
             { label: "Meter after", cell: (r) => <Thumb src={r.photo_after} /> },
           ]} />

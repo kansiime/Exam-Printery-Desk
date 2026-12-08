@@ -153,7 +153,8 @@ class Exam(Cancellable):
     name = models.CharField(max_length=200)
     ordered_qty = models.PositiveIntegerField()
     price = models.PositiveIntegerField(help_text="Selling price per copy in UGX")
-    pages = models.PositiveIntegerField(help_text="Printed pages per copy")
+    pages = models.PositiveIntegerField(null=True, blank=True,
+                                        help_text="Printed pages per copy. No longer asked: the meter check works it out (see meter_check)")
     sides = models.PositiveSmallIntegerField(default=1, choices=[(1, "One side"), (2, "Both sides")])
     numbered = models.BooleanField(default=True, help_text="Copies carry serial numbers")
     note = models.CharField(max_length=300, blank=True)

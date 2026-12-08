@@ -158,7 +158,7 @@ class CopyRequestViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewset
                 order = Exam.objects.create(name=f"{exam.name.split(' (more copies')[0]} (more copies {n})", ordered_qty=qty,
                                             price=exam.price, pages=exam.pages, sides=exam.sides, numbered=exam.numbered,
                                             exam_date=exam.exam_date, note=why[:300], created_by=request.user)
-                tell_roles([PRINTER], f"New print order: {order.name}", f"Print {qty:,} copies ({order.pages} pages each). {why}",
+                tell_roles([PRINTER], f"New print order: {order.name}", f"Print {qty:,} copies. {why}",
                            "/print", ACTION)
             r.status, r.approved_qty, r.decided_by, r.decided_at = CopyRequest.Status.APPROVED, qty, request.user, timezone.now()
             r.decision_note, r.order = note, order

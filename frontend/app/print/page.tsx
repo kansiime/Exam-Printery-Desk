@@ -53,7 +53,7 @@ function Ticket({ exam, run, me, onDone }: { exam: Exam; run?: Run; me: Me; onDo
         <div className="t">
           <div className="no">ORDERED {when(exam.created_at).toUpperCase()}</div>
           <h3>{exam.name}</h3>
-          <p className="sub">{exam.pages} pages per copy · {exam.sides === 2 ? "both sides" : "one side"}{exam.numbered ? " · numbered copies" : ""}{exam.note ? " · " + exam.note : ""}</p>
+          <p className="sub">{exam.sides === 2 ? "Both sides" : "One side"}{exam.numbered ? " · numbered copies" : ""}{exam.note ? " · " + exam.note : ""}</p>
         </div>
         <div style={{ textAlign: "right" }}><div className="big">{fmt(exam.ordered_qty)}</div><div className="mini">copies to print</div></div>
       </div>

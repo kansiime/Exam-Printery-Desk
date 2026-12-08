@@ -1,5 +1,5 @@
-"""A printer's report for a period: every print job they did with the copier meter before and after, pages the
-meter counted against pages the copies need, extra pages, spoilt sheets, other copier work, jobs not finished,
+"""A printer's report for a period: every print job they did with the copier meter before and after, the pages
+per copy the meter comes to (it must be a whole number), extra pages, spoilt sheets, other copier work, jobs not finished,
 paper used, and any gap or overlap in the meter next to their jobs. PDF or Excel.
 
 It never shows what the store counted: the store counts blind and the printer's figure stays the printer's own.
@@ -17,7 +17,7 @@ from .models import LEVELS
 from .notify import OWNER, PRINTER
 from .permissions import is_boss, roles
 from .sales_report import label, period
-from .services import Ledger
+from .services import Ledger, meter_check
 
 
 def printer_report(user, start, end, L=None):
@@ -38,22 +38,24 @@ def printer_report(user, start, end, L=None):
     for p in runs:
         e = L.exams.get(p.exam_id)
         name = e.name if e else "Exam"
-        pages, sides = (e.pages, e.sides or 1) if e else (0, 1)
+        sides = (e.sides or 1) if e else 1
         done = bool(p.done_at and p.meter_after is not None)
         meter = p.meter_pages if done else None
-        expected = pages * (p.qty or 0) + p.spoilt * sides if done else None
-        extra = None if meter is None else meter - expected
+        m = meter_check(e, p) if e else {"per_copy": None, "pages": None, "expected": None, "extra": None, "problem": "", "level": ""}
+        pages, expected, extra = m["pages"] or 0, m["expected"], m["extra"]
+        if done and expected is None:
+            expected, extra = meter, 0
         flag = ""
         if not done:
             flag = "Not finished"
-        elif extra > max(pages, 1):
-            flag = f"{extra:,} extra pages (about {extra // max(pages, 1):,} copies)"
-        elif extra < -max(pages, 1):
-            flag = "Meter counted fewer pages than the copies need"
+        elif m["problem"]:
+            flag = (f"{extra:,} extra pages (about {extra // max(pages, 1):,} copies)" if e.pages and extra > 0
+                    else f"{m['per_copy']} pages per copy is not a whole number: more may have been printed than posted" if not e.pages
+                    else "Meter counted fewer pages than the copies need")
         if done and (not p.photo_before or not p.photo_after):
             flag = (flag + "; " if flag else "") + f"Meter photo missing ({'before' if not p.photo_before else 'after'})"
         jobs.append({"started": clock(p.started_at), "finished": clock(p.done_at), "exam": name, "machine": p.machine,
-                     "copies": p.qty if done else None, "pages_per_copy": pages, "sides": "Both" if sides == 2 else "One",
+                     "copies": p.qty if done else None, "pages_per_copy": m["per_copy"], "sides": "Both" if sides == 2 else "One",
                      "meter_before": p.meter_before, "meter_after": p.meter_after, "meter_pages": meter, "expected": expected,
                      "extra": extra, "spoilt": p.spoilt, "flag": flag or "OK"})
         if not done:
@@ -114,7 +116,8 @@ def printer_report(user, start, end, L=None):
         "summary": {
             "jobs": len(jobs), "finished": len(finished), "unfinished": len(jobs) - len(finished),
             "copies": sum(j["copies"] for j in finished), "meter_pages": sum(j["meter_pages"] for j in finished),
-            "expected": sum(j["expected"] for j in finished), "extra": sum(max(j["extra"], 0) for j in finished),
+            "expected": sum(j["expected"] or 0 for j in finished), "extra": sum(max(j["extra"] or 0, 0) for j in finished),
+            "not_whole": sum(1 for j in finished if "not a whole number" in j["flag"]),
             "spoilt": sum(j["spoilt"] for j in finished), "flagged": sum(1 for j in jobs if j["flag"] != "OK"),
             "other_jobs": len(other_rows), "other_pages": sum(o["pages"] for o in other_rows),
             "sheets_used": round(sheets_used), "paper_given": paper_given, "paper_left_branch": L.paper_stats()["left"],
@@ -138,6 +141,7 @@ def workbook(r):
         ["Print jobs started", s["jobs"]], ["Finished", s["finished"]], ["Not finished", s["unfinished"]],
         ["Copies printed", s["copies"]], ["Pages the copier meter counted", s["meter_pages"]],
         ["Pages the copies and spoilt sheets need", s["expected"]], ["Extra pages (meter above what is needed)", s["extra"]],
+        ["Jobs that don't come to a whole number of pages per copy", s["not_whole"]],
         ["Spoilt sheets", s["spoilt"]], ["Jobs with a problem", s["flagged"]],
         ["Other copier jobs", s["other_jobs"]], ["Pages on other copier jobs", s["other_pages"]],
         ["Paper sheets used (about)", s["sheets_used"]], ["Paper given to the branch in this period (sheets)", s["paper_given"]],
@@ -145,12 +149,12 @@ def workbook(r):
         ["Meter gaps next to your jobs", s["gaps"]], ["Meter readings that overlap", s["overlaps"]],
     ], note=f"Printer report for {r['name']}: {r['period']}")
     b.sheet("Print jobs", ["Started", "Finished", "Exam", "Copier", "Meter before", "Meter after", "Meter pages", "Copies",
-                           "Pages needed", "Extra pages", "Spoilt", "Check"],
+                           "Pages per copy", "Extra pages", "Spoilt", "Check"],
             [[j["started"], j["finished"], j["exam"], j["machine"], j["meter_before"], "" if j["meter_after"] is None else j["meter_after"],
               "" if j["meter_pages"] is None else j["meter_pages"], "" if j["copies"] is None else j["copies"],
-              "" if j["expected"] is None else j["expected"], "" if j["extra"] is None else j["extra"], j["spoilt"], j["flag"]]
+              "" if j["pages_per_copy"] is None else j["pages_per_copy"], "" if j["extra"] is None else j["extra"], j["spoilt"], j["flag"]]
              for j in r["jobs"]], total=True,
-            note="Pages needed = copies × pages per copy + spoilt sheets × sides")
+            note="Pages per copy = (meter pages − spoilt sheets × sides) ÷ copies. It must be a whole number: if not, more was printed than posted")
     b.sheet("By exam and class", ["Exam and class", "Jobs", "Copies", "Meter pages", "Pages needed", "Extra pages", "Spoilt"],
             [[x["exam"], x["jobs"], x["copies"], x["meter_pages"], x["expected"], x["extra"], x["spoilt"]] for x in r["by_exam"]], total=True)
     b.sheet("By copier", ["Copier", "Jobs", "Copies", "Meter pages", "Extra pages"],

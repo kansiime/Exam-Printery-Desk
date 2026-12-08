@@ -15,7 +15,7 @@ A system for running an exam printery when the owner is not always there. It tra
 | **Sales person** | My field, Debts, My activity | Counts the copies the store gives them and enters that number (they don't see the store's number); only a matching count makes the copies theirs. Records each school sale (school, copies, price, payment, delivery note number and photo, serials), collects debts |
 
 ### Term exams (BOT, MOT, EOT)
-- On **Term exams**, the manager orders a Beginning, Mid or End of Term exam (term and year) with copies and pages per copy for each class: Baby class (B), Middle class (M), Top class (T), P.1 to P.7. “Fill all classes” puts the same number in every class.
+- On **Term exams**, the manager orders a Beginning, Mid or End of Term exam (term and year) with the number of copies for each class (orders are counted in copies only): Baby class (B), Middle class (M), Top class (T), P.1 to P.7. “Fill all classes” puts the same number in every class.
 - Two prices per exam: one for Baby class to P.3, one for P.4 to P.7. Changing them applies to open orders; sales already made keep their price.
 - More copies during the term (for some classes) are an **extra order**: order 2, 3… of the same exam.
 - Each class of each order is its own print order, so printing, store counts, issuing, sales and every fraud check work as for any print order. Printers get one alert per order.
@@ -47,7 +47,7 @@ Stock flow: **print order → printed → counted by store → issued → sold o
 Cash flow: **school → sales person → store keeper → owner (confirmed)**. Mobile money goes straight to the business number and is matched against the owner's statement.
 
 ### Fraud checks
-- **Copier meter:** pages printed must equal copies × pages per copy + spoilt sheets, and every meter page must belong to a recorded job (gaps are flagged). Readings come with photos.
+- **Copier meter:** orders are counted in copies, and the copier meter counts pages, so the system works out the pages per copy from the meter: (pages counted − spoilt sheets) ÷ copies posted. For one paper this must be a whole number (e.g. 12), and every order of the same paper (e.g. P.7 order 1, 2, 3) must come to the same number. If the printer posts 400 copies but prints 450 of a 12-page paper, it comes to 13.5 and is flagged; when another order shows the paper's true length, the extra copies are estimated ("about 50 extra copies"). Every meter page must also belong to a recorded job (gaps are flagged). Readings come with photos.
 - **Blind count:** the store keeper counts without seeing the printed or ordered number; differences are flagged.
 - **Blind count by the sales person:** the sales person counts what the store gave them and types the number without seeing it. A different number accepts nothing and urgently alerts the store keeper and manager to recount together; the Excel shows every wrong count.
 - **Serial numbers:** counted range, issued ranges, ranges sold to each school. Flags numbers outside the counted range (extra printing), numbers sold twice, and numbers sold by someone never issued them.

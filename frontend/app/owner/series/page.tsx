@@ -29,7 +29,7 @@ type Check = { state: "open" | "closing" | "closed"; title: string; ready: boole
   debts: { school: string; class: string; owes: number; due: string | null; sold_by: string }[] };
 type Detail = Series & { orders: { order_no: number; created_at: string; by: string; totals: Figures;
   exams: (Figures & { id: number; level: string; label: string; pages: number; price: number; status: string })[] }[] };
-type Line = { level: string; qty: number; pages: number };
+type Line = { level: string; qty: number };
 
 export default function SeriesPage() {
   return <Shell allow={["owner"]}>{() => <TermExams />}</Shell>;
@@ -70,10 +70,10 @@ function TermExams() {
   );
 }
 
-/** Copies and pages for each class. Quick fill puts the same number of copies in every class. */
+/** Copies for each class. Quick fill puts the same number of copies in every class. */
 function ClassGrid({ lines, setLines, prices }: { lines: Line[]; setLines: (l: Line[]) => void; prices?: [number, number] }) {
   const [fill, setFill] = useState("");
-  const set = (i: number, k: "qty" | "pages", v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: Number(v) || 0 } : l)));
+  const set = (i: number, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, qty: Number(v) || 0 } : l)));
   const total = lines.reduce((s, l) => s + l.qty, 0);
   const value = prices ? lines.reduce((s, l) => s + l.qty * (LOWER.has(l.level) ? prices[0] : prices[1]), 0) : 0;
   return (
@@ -83,23 +83,22 @@ function ClassGrid({ lines, setLines, prices }: { lines: Line[]; setLines: (l: L
         <button type="button" className="ghost" onClick={() => setLines(lines.map((l) => ({ ...l, qty: Number(fill) || 0 })))}>Fill all classes</button>
       </div>
       <table>
-        <thead><tr><th>Class</th><th>Copies</th><th>Pages per copy</th></tr></thead>
+        <thead><tr><th>Class</th><th>Copies</th></tr></thead>
         <tbody>
           {lines.map((l, i) => (
             <tr key={l.level} className={LOWER.has(l.level) ? "" : "upper"}>
               <td><b>{CLASSES.find((c) => c[0] === l.level)?.[1]}</b></td>
-              <td><input aria-label="Copies" type="number" min={0} inputMode="numeric" value={l.qty || ""} placeholder="0" onChange={(e) => set(i, "qty", e.target.value)} /></td>
-              <td><input aria-label="Pages per copy" type="number" min={1} inputMode="numeric" value={l.pages || ""} onChange={(e) => set(i, "pages", e.target.value)} /></td>
+              <td><input aria-label="Copies" type="number" min={0} inputMode="numeric" value={l.qty || ""} placeholder="0" onChange={(e) => set(i, e.target.value)} /></td>
             </tr>
           ))}
         </tbody>
-        <tfoot><tr><td>Total</td><td colSpan={2}><b>{fmt(total)}</b> copies{prices ? <> · worth {ugx(value)}</> : null} · {fmt(lines.reduce((s, l) => s + l.qty * l.pages, 0))} pages to print</td></tr></tfoot>
+        <tfoot><tr><td>Total</td><td><b>{fmt(total)}</b> copies{prices ? <> · worth {ugx(value)}</> : null}</td></tr></tfoot>
       </table>
     </div>
   );
 }
 
-const blankLines = (pages = 4): Line[] => CLASSES.map(([level]) => ({ level, qty: 0, pages }));
+const blankLines = (): Line[] => CLASSES.map(([level]) => ({ level, qty: 0 }));
 
 function NewSeries({ onDone }: { onDone: () => void }) {
   const { busy, run } = useAction();
@@ -183,11 +182,8 @@ function SeriesCard({ s, onSaved }: { s: Series; onSaved: () => void }) {
 
 function ExtraOrder({ s, onDone }: { s: Series; onDone: () => void }) {
   const { busy, run } = useAction();
-  // Start from the pages per copy each class had in this exam.
-  const [lines, setLines] = useState<Line[]>(() => blankLines().map((l) => ({ ...l, pages: s.classes.find((c) => c.level === l.level) ? 0 : l.pages })));
-  const detail = useData<Detail>(`series/${s.id}`);
-  const pagesOf = (level: string) => detail.data?.orders.flatMap((o) => o.exams).find((e) => e.level === level)?.pages;
-  const ready = lines.map((l) => ({ ...l, pages: l.pages || pagesOf(l.level) || 4 }));
+  const [lines, setLines] = useState<Line[]>(blankLines);
+  const ready = lines;
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
@@ -238,7 +234,6 @@ function Orders({ id }: { id: number }) {
           <DataTable rows={o.exams} rowKey={(e) => e.id} empty=""
             columns={[
               { label: "Class", cell: (e) => <b>{e.label}</b> },
-              { label: "Pages", cell: (e) => e.pages },
               { label: "Ordered", cell: (e) => fmt(e.ordered) },
               { label: "Printed", cell: (e) => fmt(e.printed) },
               { label: "Pages printed", cell: (e) => fmt(e.pages_printed) },
