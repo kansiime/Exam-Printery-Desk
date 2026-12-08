@@ -18,7 +18,7 @@ from rest_framework.response import Response
 from accounts.models import Branch, User
 
 from .branching import ALL, scope, use_branch
-from .models import CANCELLABLE, CorrectionRequest, DebtNote, ExamSeries, Expense, OwnerHandover, SchoolCheck, StockCount, Visit
+from .models import CANCELLABLE, CopyRequest, CorrectionRequest, DebtNote, ExamSeries, Expense, OwnerHandover, SchoolCheck, StockCount, Visit
 from .notify import OWNER
 from .permissions import is_admin, roles
 from .printer_report import printer_report
@@ -130,6 +130,9 @@ def manager_report(user, start, end):
         if s.closed_by_id == user.id and in_period(s.closed_at):
             closes.append({"date": day(s.closed_at), "exam": s.title, "action": "Closed" + (f": {s.close_note}" if s.close_note else "")})
     closes.sort(key=lambda c: c["date"])
+    from .copy_requests import class_name
+    decided = [q for q in CopyRequest.objects.filter(decided_by=user).select_related("exam", "exam__series", "created_by")
+               if in_period(q.decided_at)]
 
     def count_result(c):
         bad = [i for i in c.items.all() if i.counted != i.expected]
@@ -177,6 +180,9 @@ def manager_report(user, start, end):
                        "promise": f"{n.promised_amount:,} by {n.promised_date:%d %b %Y}" if n.promised_amount and n.promised_date else ""}
                       for n in notes],
             "closes": closes,
+            "requests": [{"date": day(q.decided_at), "by": q.created_by.display_name if q.created_by else "", "exam": class_name(q.exam),
+                          "asked": q.qty, "approved": q.approved_qty or 0, "decision": q.get_status_display(), "note": q.decision_note,
+                          "schools": q.schools} for q in sorted(decided, key=lambda q: q.decided_at)],
         },
     }
 
@@ -208,6 +214,8 @@ def workbook(r):
         ["Records you cancelled", len(m["cancelled"])], ["Reported mistakes you dismissed", len(m["dismissed"])],
         ["Debt payments you recorded (UGX)", sum(x["amount"] for x in m["payments"])], ["Debt notes you wrote", len(m["notes"])],
         ["Term exams you closed or started closing", len(m["closes"])],
+        ["Requests for more copies you decided", len(m["requests"])],
+        ["Copies you approved from requests", sum(x["approved"] for x in m["requests"])],
     ], note=f"Manager's report for {r['name']} ({r['branch']}): {r['period']}")
     if r["branches"]:
         b.sheet("By branch", ["Branch", "Copies sold", "Value (UGX)", "Collected (UGX)", "Costs (UGX)", "Commission (UGX)", "Profit (UGX)",
@@ -247,6 +255,9 @@ def workbook(r):
     b.sheet("Debt payments you recorded", ["Date", "School", "Amount (UGX)", "How"],
             [[x["date"], x["school"], x["amount"], x["how"]] for x in m["payments"]], total=True)
     b.sheet("Debt notes you wrote", ["Date", "School", "Note", "Promise"], [[x["date"], x["school"], x["text"], x["promise"]] for x in m["notes"]])
+    b.sheet("Copy requests you decided", ["Date", "Asked by", "Exam and class", "For schools", "Asked", "Approved", "Decision", "Your note"],
+            [[x["date"], x["by"], x["exam"], x["schools"], x["asked"], x["approved"], x["decision"], x["note"]] for x in m["requests"]],
+            total=True)
     b.sheet("Term exams you closed", ["Date", "Exam", "What you did"], [[x["date"], x["exam"], x["action"]] for x in m["closes"]])
     return b.wb
 

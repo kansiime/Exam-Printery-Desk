@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, Disclosure, ErrorNote, Findings, GiveResetCode, Kpi, PageHead, Pill, T, useAction } from "@/components/ui";
+import { CopyRequestsInbox } from "@/components/CopyRequests";
 import { api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { Me, needsName, useData } from "@/lib/session";
@@ -52,6 +53,8 @@ function OverviewScreen({ me }: { me: Me }) {
       <Disclosure title="New print order" sub="When a school says its exams are done" icon="plus" primary>
         <NewOrder onDone={ov.reload} />
       </Disclosure>
+
+      <CopyRequestsInbox />
 
       <ResetRequests />
 

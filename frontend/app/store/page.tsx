@@ -7,6 +7,7 @@ import { fmt, when } from "@/lib/format";
 import { type Me, useData } from "@/lib/session";
 import { DayClosesToConfirm } from "@/components/DayClose";
 import { StoreReportDownload } from "@/components/SalesReport";
+import { RequestMoreCopies } from "@/components/CopyRequests";
 
 type StoreExam = { id: number; name: string; numbered: boolean; counted: number | null; issued: number | null; returned: number | null; in_store: number | null;
   final_count?: boolean; to_count: boolean; printed_at: string | null };
@@ -66,6 +67,7 @@ function Store({ me }: { me: Me }) {
             { label: "In store", cell: (e) => e.final_count ? <span className="mini">Final count: count what is there</span> : <b>{fmt(e.in_store)}</b>, bad: (e) => (e.in_store ?? 0) < 0 },
           ]} />
       </section>
+      {me.role === "store" && <RequestMoreCopies who="store" />}
       {me.role === "store" && <section className="panel"><h3>My store report</h3>
         <p className="mini" style={{ margin: 0 }}>A PDF of the copies you counted, issued and took back, whether each sales person&apos;s count matched, and the cash you received and handed to the manager.</p>
         <StoreReportDownload />

@@ -3,7 +3,7 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
-from printery import branches, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
+from printery import branches, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
 from printery import views as v
 
 router = DefaultRouter()
@@ -12,6 +12,7 @@ router.register("users", v.UserViewSet, basename="user")
 router.register("exams", v.ExamViewSet, basename="exam")
 router.register("series", series.SeriesViewSet, basename="series")
 router.register("prints", v.PrintViewSet, basename="print")
+router.register("copy-requests", copy_requests.CopyRequestViewSet, basename="copy-request")
 router.register("other-prints", v.OtherPrintViewSet, basename="other-print")
 router.register("receipts", v.ReceiptViewSet, basename="receipt")
 router.register("issues", v.IssueViewSet, basename="issue")

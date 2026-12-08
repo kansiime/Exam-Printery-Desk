@@ -601,3 +601,32 @@ class WeeklyReport(models.Model):
     class Meta:
         ordering = ["-start", "user__first_name"]
         constraints = [models.UniqueConstraint(fields=["user", "start"], name="one_weekly_report_per_person")]
+
+
+class CopyRequest(Base):
+    """A sales person or store keeper asks for more copies of an exam (one class of a term exam, or any exam).
+    The manager approves it, which places the extra print order, or turns it down with a reason."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for the manager"
+        APPROVED = "approved", "Approved: sent to printing"
+        DECLINED = "declined", "Turned down"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="copy_requests")
+    qty = models.PositiveIntegerField()
+    schools = models.CharField(max_length=300, blank=True, help_text="Which schools want them")
+    note = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    approved_qty = models.PositiveIntegerField(null=True, blank=True)
+    decided_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True)
+    order = models.ForeignKey(Exam, on_delete=models.PROTECT, null=True, blank=True, related_name="+",
+                              help_text="The print order made when it was approved")
+    history = HistoricalRecords()
+
+    PARENTS = ("exam",)
+
+    class Meta(Base.Meta):
+        ordering = ["-created_at"]

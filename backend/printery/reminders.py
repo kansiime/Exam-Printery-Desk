@@ -14,7 +14,7 @@ from django.utils import timezone
 from accounts.models import Branch, User
 
 from .branching import ALL, use_branch
-from .models import CashHandover, DayClose, DebtNote, ExamSeries, Notification, OwnerHandover
+from .models import CashHandover, CopyRequest, DayClose, DebtNote, ExamSeries, Notification, OwnerHandover
 from .notify import OWNER, SALES, STORE, people, tell
 from .services import Ledger, ugx
 from .whatsapp import send_debt_reminder, whatsapp_enabled
@@ -28,6 +28,7 @@ PRINT_POST_REMIND, PRINT_POST_OWNER = 3 * H, 6 * H
 COUNT_REMIND, COUNT_OWNER = 24 * H, 48 * H
 ACCEPT_REMIND, ACCEPT_OWNER = 24 * H, 48 * H
 CASH_HELD = 48 * H
+COPY_REQUEST_REMIND = 24 * H
 DAY_CLOSE_HOUR, DAY_CLOSE_OWNER_HOUR = 19, 21  # Kampala time
 
 
@@ -225,6 +226,15 @@ def branch_reminders(now=None):
         else:
             send(owners, f"{series.title} is ready to close", "Everything is accounted for. Close it on the Term exams screen.",
                  "/owner/series", ACTION, f"rem:termready:{series.id}")
+
+    # 9. Requests for more copies waiting a day: schools are waiting for an answer
+    from .copy_requests import class_name
+    for r in CopyRequest.objects.filter(status=CopyRequest.Status.PENDING).select_related("exam", "exam__series", "created_by"):
+        age = now - r.created_at
+        if age > COPY_REQUEST_REMIND:
+            send(owners, f"{r.created_by.display_name if r.created_by else 'Someone'} is waiting: {r.qty:,} more copies of {class_name(r.exam)}",
+                 f"Asked {hours(age)} hours ago" + (f" for {r.schools}" if r.schools else "") + ". Approve it or turn it down on Overview.",
+                 "/owner#requests", ACTION, f"rem:copyreq:{r.id}")
     return sent
 
 
