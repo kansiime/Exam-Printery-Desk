@@ -180,6 +180,7 @@ When an exam is finished, the owner taps **Close exam** on the Overview. Its rec
 ## Debt follow-up: notes, promises and WhatsApp
 
 On **Debts**, each school that owes has:
+- **A school's full account**: tap a school's name on Debts (or **See all details**, or **Account** on Schools). It shows the school's contact and who sells to them; what it bought, paid, owes and how much is overdue; the last payment; how old the debts are; the latest promise and whether it was kept, broken or is still waiting. Each sale is listed with date, exam and class, copies × price, delivery note number and photo, serials, any discount, the school's SMS reply, the promised date, days overdue, and every payment against it (date, amount, cash or mobile money with its ID, who recorded it, receipt). A **statement** lists every sale and payment in date order with the running balance. Notes, WhatsApp reminders and the manager's checks follow. **Print statement** gives a page to hand to the school; **Download Excel** gives the same on sheets. A sales person sees only their own sales to the school.
 - **Add note or promise**: write what the school said, with an optional promised amount and date. Reminders then follow the newest promised date, and if the date passes without that amount being paid, the owner and sales person get an urgent "promise broken" alert.
 - **Remind on WhatsApp**: opens WhatsApp with a ready-written reminder to the school's phone (works on any phone, no setup).
 - **Call** and **Record payment**.

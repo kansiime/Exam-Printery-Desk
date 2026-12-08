@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { EmptyCard, ErrorNote, PageHead, useAction } from "@/components/ui";
@@ -34,8 +35,11 @@ function SchoolRow({ school: s, all, onSaved }: { school: School; all: School[];
   return (
     <div className="ticket">
       <div className="head" style={{ alignItems: "center" }}>
-        <div className="t"><h3>{s.name}</h3><p className="sub">{[s.district, s.contact, s.phone, s.candidates ? `${fmt(s.candidates)} candidates` : "candidates not set"].filter(Boolean).join(" · ")}</p></div>
-        <button type="button" className="ghost" onClick={() => setEdit((x) => !x)}>{edit ? "Close" : "Edit"}</button>
+        <div className="t"><h3><Link href={`/debts/${s.id}`}>{s.name}</Link></h3><p className="sub">{[s.district, s.contact, s.phone, s.candidates ? `${fmt(s.candidates)} candidates` : "candidates not set"].filter(Boolean).join(" · ")}</p></div>
+        <div className="row" style={{ flexWrap: "nowrap" }}>
+          <Link className="ghostlink" href={`/debts/${s.id}`}>Account</Link>
+          <button type="button" className="ghost" onClick={() => setEdit((x) => !x)}>{edit ? "Close" : "Edit"}</button>
+        </div>
       </div>
       {edit && (
         <form onSubmit={async (e) => {
