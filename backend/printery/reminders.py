@@ -92,7 +92,7 @@ def branch_reminders(now=None):
         nonlocal sent
         if level == URGENT and any(u in owners for u in recipients):
             recipients = list(recipients) + owners_urgent
-        tell(recipients, title, body, link, level, key=key)
+        tell(recipients, title, body, link, level, key=key, automatic=True)
         sent += 1
 
     # 1. Printing started but not posted

@@ -118,7 +118,29 @@ def test_notifications_go_to_the_branch_manager(two, django_capture_on_commit_ca
     titles = lambda u: list(Notification.objects.filter(recipient=u).values_list("title", flat=True))  # noqa: E731
     assert any("sold 5 copies to Kololo SS" in t for t in titles(ta["owner"]))
     assert not any("Kololo" in t for t in titles(tb["owner"]))
-    assert not any("Kololo" in t for t in titles(admin))  # the branch has a manager: the super admin isn't bothered
+    # The super admin gets a copy of every alert, saying which branch and who it went to.
+    copy = Notification.objects.get(recipient=admin, title__contains="sold 5 copies to Kololo SS")
+    assert copy.title.startswith(f"{two['a'].name} · ") and copy.body.startswith("Sent to ")
+    # Even one meant only for a sales person, pointing to a screen the super admin can open.
+    s = ta["sales"]
+    Notification.objects.filter(recipient__in=[s, admin]).delete()
+    with django_capture_on_commit_callbacks(execute=True):
+        from printery.branching import use_branch
+        from printery.notify import tell
+        with use_branch(two["a"]):
+            tell([s], "Your day close was confirmed", "", "/field")
+    copy = Notification.objects.get(recipient=admin)
+    assert s.display_name in copy.body and copy.link == "/owner"
+    # Not about their own actions, and only once for a repeated warning.
+    with django_capture_on_commit_callbacks(execute=True):
+        with use_branch(two["a"]):
+            tell([s], "Same warning", key="k1")
+            tell([s], "Same warning", key="k1")
+            tell([s], "Admin was told already", exclude=admin)
+            tell([s, admin], "Admin is a recipient")
+    assert Notification.objects.filter(recipient=admin, title__endswith="Same warning").count() == 1
+    assert not Notification.objects.filter(recipient=admin, title__endswith="Admin was told already").exists()
+    assert Notification.objects.filter(recipient=admin, title="Admin is a recipient").count() == 1
     # Urgent warnings reach the super admin too.
     with django_capture_on_commit_callbacks(execute=True):
         full_flow(two["ab"], tb, meter_after=1000 + 130 * 8 + 2)

@@ -38,20 +38,103 @@ def people(*roles, level=None):
     return list({u.id: u for u in found}.values())
 
 
-def tell(recipients, title, body="", link="", level=Notification.Level.INFO, photos=None, key="", exclude=None):
-    """Create one notification per person (after the current save commits)."""
+def admins():
+    """Every active super admin (the business owner and anyone made superuser)."""
+    return list(User.objects.filter(is_active=True).filter(Q(role=OWNER) | Q(is_superuser=True)))
+
+
+# Screens a super admin can't open; their copy of the alert points to the nearest one they can.
+ADMIN_LINK = {"/field": "/owner"}
+
+
+def admin_link(link):
+    path = (link or "").split("?")[0]
+    return ADMIN_LINK.get(path, link)
+
+
+def _actor():
+    """The person whose request caused this alert, so they aren't told about their own action."""
+    try:
+        from simple_history.models import HistoricalRecords
+        user = getattr(getattr(HistoricalRecords.context, "request", None), "user", None)
+        return user if getattr(user, "is_authenticated", False) else None
+    except Exception:
+        return None
+
+
+def tell(recipients, title, body="", link="", level=Notification.Level.INFO, photos=None, key="", exclude=None, automatic=False):
+    """Create one notification per person (after the current save commits).
+
+    The super admin also gets a copy of every alert, from every branch, saying which branch it
+    came from and who it went to, unless they caused it or already got it themselves.
+    automatic=True for reminders the system sends by itself (whoever's request happened to run them didn't cause them).
+    """
+    recipients = list({u.id: u for u in recipients if u}.values())
+    branch = scope()
+    actor = None if automatic else _actor()
+
     def write():
-        for user in {u.id: u for u in recipients}.values():
+        sent = []
+        for user in recipients:
             if exclude is not None and user.id == exclude.id:
                 continue
-            try:
-                with transaction.atomic():
-                    Notification.objects.create(recipient=user, level=level, title=title[:200], body=body, link=link,
-                                                photos=[p for p in (photos or []) if p], key=key)
-            except IntegrityError:
-                continue  # this person already has this warning
-            push(user, title, body, link, level)
+            if _send(user, title, body, link, level, photos, key):
+                sent.append(user)
+        _copy_to_admins(recipients, sent, branch, actor, exclude, title, body, link, level, photos, key)
     transaction.on_commit(write)
+
+
+def _send(user, title, body, link, level, photos, key):
+    try:
+        with transaction.atomic():
+            Notification.objects.create(recipient=user, level=level, title=title[:200], body=body, link=link,
+                                        photos=[p for p in (photos or []) if p], key=key[:64])
+    except IntegrityError:
+        return False  # this person already has this warning
+    push(user, title, body, link, level)
+    if user.is_admin and str(level) == Notification.Level.URGENT:
+        text_admin(user, title, body)
+    return True
+
+
+def _copy_to_admins(recipients, sent, branch, actor, exclude, title, body, link, level, photos, key):
+    if not sent:
+        return  # nobody was told (or it was a repeat), so there is nothing new to copy
+    told = {u.id for u in recipients}
+    skip = told | {x.id for x in (actor, exclude) if x is not None}
+    bosses = [a for a in admins() if a.id not in skip]
+    if not bosses:
+        return
+    where = ""
+    if isinstance(branch, int):
+        from accounts.models import Branch
+        where = Branch.objects.filter(pk=branch).values_list("name", flat=True).first() or ""
+    to = ", ".join(f"{u.display_name} ({u.get_role_display()})" for u in sent)
+    copy_title = f"{where} · {title}" if where else title
+    copy_body = f"Sent to {to}." + (f" {body}" if body else "")
+    copy_key = ("copy:" + key)[:64] if key else ""
+    for a in bosses:
+        _send(a, copy_title, copy_body, admin_link(link), level, photos, copy_key)
+
+
+def text_admin(user, title, body):
+    """Urgent alerts also reach the super admin by SMS, in case the app is closed or offline."""
+    from django.conf import settings
+    if not getattr(settings, "ADMIN_URGENT_SMS", True):
+        return
+    phone = user.phone or getattr(settings, "OWNER_PHONE", "")
+    if not phone:
+        return
+    from .sms import send_sms
+    msg = f"{getattr(settings, 'BUSINESS_NAME', 'Printery')} URGENT: {title}. {body}"[:459]
+    threading.Thread(target=lambda: _safe_sms(send_sms, phone, msg), daemon=True).start()
+
+
+def _safe_sms(send, phone, msg):
+    try:
+        send(phone, msg)
+    except Exception:
+        log.exception("urgent SMS to the super admin failed")
 
 
 def push(user, title, body, link, level):
@@ -118,6 +201,8 @@ def _ring(audit):
                 continue
             if created:
                 push(owner, "Fraud warning", f["text"], "/owner/fraud", "urgent")
+                if owner.is_admin:
+                    text_admin(owner, "Fraud warning", f["text"])
 
 
 def photo_url(field):

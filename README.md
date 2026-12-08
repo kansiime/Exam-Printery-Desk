@@ -97,7 +97,7 @@ The repository includes `render.yaml`, a Render Blueprint that creates everythin
    - `DATABASE_URL`: the Neon connection string (Render asks twice, once for the API and once for the cron job; paste the same one)
    - `BUSINESS_NAME`: your printery's name
    - `OWNER_USERNAME` and `OWNER_PASSWORD`: your owner login, created on the first deploy (password 8+ characters)
-   - `OWNER_PHONE`: for the daily summary (07XXXXXXXX)
+   - `OWNER_PHONE`: for the daily summary and urgent-alert SMS to the super admin (07XXXXXXXX)
    - `AT_API_KEY` and `AT_SENDER_ID`: leave empty until you have Africa's Talking
 3. Click **Apply**. The first build takes about 5–10 minutes.
 4. Open the **exam-printery-app** URL (for example `https://exam-printery-app.onrender.com`), sign in as the owner, and add your workers on the **Team** screen.
@@ -135,6 +135,7 @@ Everyone gets in-app notifications for their part of the work, with a loud alarm
 | Store keepers (all of them) | An exam is printed and ready to fold and count |
 | A sales person | Copies are issued to them, returns or cash from them are recorded, a discount is decided |
 | A store keeper | Their issue is accepted, the owner confirms their cash handover |
+| **Super admin** | **A copy of every alert above, from every branch.** Each copy starts with the branch name and says who it was sent to. The admin isn't copied on their own actions, and a repeated warning is copied only once. **Urgent alerts also come by SMS** to the admin's phone (set on Team, or `OWNER_PHONE`); set `ADMIN_URGENT_SMS=0` to stop the SMS |
 
 The app checks for news every 20 seconds while it is open, and screens refresh by themselves. Phones only allow sound after the first tap on the page. With the browser allowed to show notifications, they also appear when the app is in the background. When the app is fully closed nothing rings; that needs Web Push (a possible next step) or SMS.
 

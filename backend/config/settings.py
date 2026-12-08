@@ -172,6 +172,8 @@ AT_USERNAME = env("AT_USERNAME", "sandbox")
 AT_API_KEY = env("AT_API_KEY", "")
 AT_SENDER_ID = env("AT_SENDER_ID", "")
 OWNER_PHONE = env("OWNER_PHONE", "")
+# Urgent alerts also go to the super admin by SMS (their phone on Team, else OWNER_PHONE). Set to 0 to stop.
+ADMIN_URGENT_SMS = env("ADMIN_URGENT_SMS", "1") not in ("0", "false", "False", "")
 SMS_WEBHOOK_TOKEN = env("SMS_WEBHOOK_TOKEN", "")
 MOMO_WEBHOOK_TOKEN = env("MOMO_WEBHOOK_TOKEN", "")
 
