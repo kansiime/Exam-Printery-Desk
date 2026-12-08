@@ -3,7 +3,7 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
-from printery import branches, extras, history, receipts, reports, series, term_close
+from printery import branches, extras, history, receipts, reports, series, term_close, term_printing
 from printery import views as v
 
 router = DefaultRouter()
@@ -55,6 +55,9 @@ api = [
     path("series-excel/", series.all_series_excel),
     path("series/<int:series_id>/close/", term_close.close_series),
     path("leftover-counts/", term_close.leftover_counts),
+    path("printed/", term_printing.printing_report),
+    path("printed/excel/", term_printing.printing_excel),
+    path("term-dates/", term_printing.term_dates_view),
     path("pilot/compare/", reports.pilot_compare),
     path("history/", history.history),
     path("receipts/<str:kind>/<int:obj_id>/", receipts.receipt_info),

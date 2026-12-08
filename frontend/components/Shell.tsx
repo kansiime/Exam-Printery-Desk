@@ -20,6 +20,7 @@ const ACTIVITY: Tab = { href: "/activity", label: "My activity", short: "Activit
 const MANAGER: Tab[] = [
     { href: "/owner", label: "Overview", short: "Home", icon: "home" },
     { href: "/owner/series", label: "Term exams", short: "Terms", icon: "inbox" },
+    { href: "/owner/printed", label: "Printed per term", short: "Printed", icon: "printer" },
     { href: "/owner/fraud", label: "Fraud checks", short: "Checks", icon: "shield" },
     { href: "/print", label: "Printing", short: "Print", icon: "printer" },
     { href: "/store", label: "Store", short: "Store", icon: "box" },

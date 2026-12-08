@@ -132,6 +132,21 @@ class ExamSeries(Cancellable):
         return self.title
 
 
+class SchoolTerm(Base):
+    """The dates of a school term, so printing that isn't a term exam (other print orders, other copier
+    jobs) can be counted in the term it happened. Without dates set, Term 1 is January–April,
+    Term 2 May–August and Term 3 September–December."""
+
+    year = models.PositiveSmallIntegerField()
+    term = models.PositiveSmallIntegerField(choices=[(1, "Term 1"), (2, "Term 2"), (3, "Term 3")])
+    starts = models.DateField()
+    ends = models.DateField()
+    history = HistoricalRecords()
+
+    class Meta(Base.Meta):
+        ordering = ["-year", "-term"]
+
+
 class Exam(Cancellable):
     """A print order posted by the owner: one class of a term exam, or any other exam."""
 
