@@ -43,3 +43,18 @@ def test_school_statement_shows_every_sale_payment_and_promise(api, team):
     other = User.objects.create_user("zed", password="secret-pass-1", role="sales")
     assert client_for(other).get(f"/api/schools/{sid}/statement/").status_code == 404
     assert api["store"].get(f"/api/schools/{sid}/statement/").status_code == 403
+
+
+def test_reports_come_as_pdf_too(api, team):
+    exam = full_flow(api, team)
+    sale = sell(api, exam, copies=20, paid=10000, serials="1-20").data
+    r = api["owner"].get(f"/api/schools/{sale['school']}/statement/excel/?file=pdf")
+    assert r.status_code == 200 and r["Content-Type"] == "application/pdf" and r.content[:4] == b"%PDF"
+    assert 'statement-St-Mary-s-SS.pdf' in r["Content-Disposition"]
+    assert api["sales"].get(f"/api/schools/{sale['school']}/statement/excel/?file=pdf").content[:4] == b"%PDF"
+    sid = post(api["owner"], "/api/series/", {"kind": "BOT", "term": 1, "year": 2027, "lower_price": 1000, "upper_price": 1500,
+                                             "numbered": False, "lines": [{"level": "P7", "qty": 10, "pages": 4}]})["id"]
+    for url in [f"/api/series/{sid}/excel/", "/api/series-excel/", "/api/printed/excel/?year=2027&term=1", "/api/reports/excel/"]:
+        r = api["owner"].get(url + ("&" if "?" in url else "?") + "file=pdf")
+        assert r.status_code == 200 and r.content[:4] == b"%PDF", url
+        assert r["Content-Disposition"].endswith('.pdf"'), url

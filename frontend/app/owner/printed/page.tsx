@@ -45,6 +45,7 @@ function Printed() {
               {d.terms.map((x) => <option key={x.title} value={`year=${x.year}&term=${x.term}`}>{x.title}</option>)}
             </select>
             <button type="button" onClick={() => download(`printed/excel/?${q}`, `printed-term-${d.term}-${d.year}.xlsx`).catch((e) => toast(e.message))}>Download Excel</button>
+            <button type="button" className="ghost" onClick={() => download(`printed/excel/?${q}&file=pdf`, `printed-term-${d.term}-${d.year}.pdf`).catch((e) => toast(e.message))}>Download PDF</button>
           </div>
         </section>
 

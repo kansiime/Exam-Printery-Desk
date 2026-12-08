@@ -68,8 +68,9 @@ function SchoolAccount({ me }: { me: Me }) {
           {s.phone && <a className="ghostlink" href={`tel:${s.phone}`}>Call</a>}
           {unpaid.length > 0 && <button type="button" className="ghost" onClick={() => setOpen((o) => (o === "pay" ? "" : "pay"))}><T>Record payment</T></button>}
           <button type="button" className="ghost" onClick={() => setOpen((o) => (o === "note" ? "" : "note"))}>Add note or promise</button>
-          <button type="button" className="ghost" onClick={() => window.print()}>Print statement</button>
+          <button type="button" className="ghost" onClick={() => download(`schools/${s.id}/statement/excel/?file=pdf`, `statement-${s.name}.pdf`).catch((e) => toast(e.message))}>Statement PDF</button>
           <button type="button" className="ghost" onClick={() => download(`schools/${s.id}/statement/excel`, `statement-${s.name}.xlsx`).catch((e) => toast(e.message))}>Download Excel</button>
+          <button type="button" className="ghost" onClick={() => window.print()}>Print this page</button>
         </div>
         {open === "pay" && <PaymentForm sales={unpaid.map((x) => ({ id: x.id, exam: `${x.exam} · ${when(x.date)}`, owes: x.owes }))}
           onDone={(pid) => { setOpen(""); if (pid) setReceiptFor(pid); st.reload(); }} />}

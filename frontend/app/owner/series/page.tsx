@@ -59,6 +59,7 @@ function TermExams() {
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
             <button type="button" onClick={() => download(`series-excel/${year ? "?year=" + year : ""}`, "term-exams.xlsx").catch((e) => toast(e.message))}>Download Excel</button>
+            <button type="button" className="ghost" onClick={() => download(`series-excel/?file=pdf${year ? "&year=" + year : ""}`, "term-exams.pdf").catch((e) => toast(e.message))}>Download PDF</button>
           </div>
         </section>
       )}
@@ -165,6 +166,7 @@ function SeriesCard({ s, onSaved }: { s: Series; onSaved: () => void }) {
         ]} />
       <div className="row">
         <button type="button" onClick={() => download(`series/${s.id}/excel`, `${s.title}.xlsx`).catch((e) => toast(e.message))}>Download Excel</button>
+        <button type="button" className="ghost" onClick={() => download(`series/${s.id}/excel/?file=pdf`, `${s.title}.pdf`).catch((e) => toast(e.message))}>Download PDF</button>
         {s.state !== "closed" && <button type="button" className="ghost" onClick={() => toggle("order")}>{open === "order" ? "Close" : "Add an extra order"}</button>}
         <button type="button" className="ghost" onClick={() => toggle("orders")}>{open === "orders" ? "Close" : "See each order"}</button>
         {s.state !== "closed" && <button type="button" className="ghost" onClick={() => toggle("prices")}>{open === "prices" ? "Close" : "Change prices"}</button>}

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { DebtNoteForm, PaymentForm } from "@/components/DebtActions";
-import { EmptyCard, ErrorNote, Kpi, PageHead, Pill, T } from "@/components/ui";
+import { EmptyCard, ErrorNote, Kpi, PageHead, Pill, T, useToast } from "@/components/ui";
+import { download } from "@/lib/api";
 import { fmt, ugx, when } from "@/lib/format";
 import { ReceiptButton, ReceiptDialog } from "@/components/Receipt";
 import { Me, isBoss, useData } from "@/lib/session";
@@ -46,6 +47,7 @@ function DebtsScreen({ me }: { me: Me }) {
 }
 
 function Debtor({ s, me, onChange }: { s: School; me: Me; onChange: () => void }) {
+  const toast = useToast();
   const [noting, setNoting] = useState(false);
   const [paying, setPaying] = useState(false);
   const [receiptFor, setReceiptFor] = useState<number | null>(null);
@@ -66,6 +68,7 @@ function Debtor({ s, me, onChange }: { s: School; me: Me; onChange: () => void }
         <button type="button" className="ghost" onClick={() => setNoting((x) => !x)}>Add note or promise</button>
         <button type="button" className="ghost" onClick={() => setPaying((x) => !x)}><T>Record payment</T></button>
         <Link className="ghostlink" href={`/debts/${s.id}`}>See all details</Link>
+        <button type="button" className="ghost" onClick={() => download(`schools/${s.id}/statement/excel/?file=pdf`, `statement-${s.school}.pdf`).catch((e) => toast(e.message))}>Statement PDF</button>
       </div>
 
       {noting && <DebtNoteForm school={s.id} onDone={() => { setNoting(false); onChange(); }} />}

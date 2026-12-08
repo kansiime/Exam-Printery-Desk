@@ -210,7 +210,8 @@ class SeriesViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Upd
     @action(detail=True, methods=["get"])
     def excel(self, request, pk=None):
         series = self.get_object()
-        return xlsx(series_workbook(SeriesFigures(series)), f"{series.title.replace(' ', '-')}.xlsx")
+        return xlsx(series_workbook(SeriesFigures(series)), f"{series.title.replace(' ', '-')}.xlsx", request,
+                    f"{series.title}: printing, store, sales and debts", series.get_kind_display())
 
 
 @api_view(["GET"])
@@ -222,7 +223,8 @@ def all_series_excel(request):
     if year and year.isdigit():
         qs = qs.filter(year=int(year))
     L = Ledger()
-    return xlsx(compare_workbook([SeriesFigures(s, L) for s in qs]), f"term-exams{'-' + year if year else ''}.xlsx")
+    return xlsx(compare_workbook([SeriesFigures(s, L) for s in qs]), f"term-exams{'-' + year if year else ''}.xlsx", request,
+                f"Every term exam compared{' in ' + year if year else ''}", "Each exam round, class by class")
 
 
 # ---------- Excel ----------
@@ -418,7 +420,11 @@ def compare_workbook(all_figs):
     return b.wb
 
 
-def xlsx(wb, filename):
+def xlsx(wb, filename, request=None, title="", subtitle=""):
+    """The workbook as an Excel download, or as a PDF when the request asks ?file=pdf."""
+    from .pdf import pdf_response, wants_pdf, workbook_pdf
+    if wants_pdf(request):
+        return pdf_response(workbook_pdf(wb, title or filename.rsplit(".", 1)[0].replace("-", " "), subtitle), filename.rsplit(".", 1)[0] + ".pdf")
     buf = BytesIO()
     wb.save(buf)
     resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

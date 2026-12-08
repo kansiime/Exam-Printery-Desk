@@ -2,9 +2,7 @@
 from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
-from io import BytesIO
 
-from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
@@ -161,11 +159,9 @@ def report_excel(request):
             p.get_method_display(), p.momo_id] for p in r["payments"]])
     sheet("Expenses", ["Date", "Category", "Amount", "Exam", "Note"],
           [[x.date, x.get_category_display(), x.amount, x.exam.name if x.exam else "", x.note] for x in sorted(r["expenses"], key=lambda x: x.date)])
-    buf = BytesIO()
-    wb.save(buf)
-    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    resp["Content-Disposition"] = f'attachment; filename="printery-report-{label.replace(" ", "_")}.xlsx"'
-    return resp
+    from .series import xlsx
+    return xlsx(wb, f"printery-report-{label.replace(' ', '_')}.xlsx", request, f"Business report: {label}",
+                "Sales, money collected, costs, profit, sales people, debts and expenses")
 
 
 class ExpenseViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):

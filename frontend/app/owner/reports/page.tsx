@@ -42,14 +42,15 @@ function Reports() {
   const d = rep.data;
   const reload = () => { rep.reload(); expenses.reload(); };
 
-  async function downloadExcel() {
+  async function downloadExcel(asPdf = false) {
     try {
-      const res = await fetch(`/api/reports/excel/${q ? "?" + q : ""}`, { credentials: "same-origin", headers: branchHeaders() });
+      const query = [q, asPdf ? "file=pdf" : ""].filter(Boolean).join("&");
+      const res = await fetch(`/api/reports/excel/${query ? "?" + query : ""}`, { credentials: "same-origin", headers: branchHeaders() });
       if (!res.ok) throw new Error();
       const blob = await res.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `printery-report-${from || "start"}-to-${to || today()}.xlsx`;
+      a.download = `printery-report-${from || "start"}-to-${to || today()}.${asPdf ? "pdf" : "xlsx"}`;
       a.click();
       URL.revokeObjectURL(a.href);
     } catch { toast("Could not download the report. Try again."); }
@@ -60,8 +61,9 @@ function Reports() {
       <ErrorNote error={rep.error} />
       <PageHead title="Reports" sub="Sales are counted by the date of the school visit; costs by the date you enter. Debts are what schools owe today.">
         <div className="row noprint">
-          <button type="button" className="ghost" onClick={downloadExcel}>Download Excel</button>
-          <button type="button" className="ghost" onClick={() => window.print()}>Print / PDF</button>
+          <button type="button" className="ghost" onClick={() => downloadExcel()}>Download Excel</button>
+          <button type="button" className="ghost" onClick={() => downloadExcel(true)}>Download PDF</button>
+          <button type="button" className="ghost" onClick={() => window.print()}>Print</button>
         </div>
       </PageHead>
 

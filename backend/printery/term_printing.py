@@ -238,4 +238,4 @@ def printing_excel(request):
         every.append([f"Term {c} {a}", x["term_exams"]["copies"], x["other_orders"]["copies"], x["all"]["copies"], x["all"]["pages"], x["all"]["sheets"]])
     b.sheet("Every term", ["Term", "Term exam copies", "Other copies", "All copies printed", "Pages printed", "Sheets of paper"], every[::-1],
             total=True, note="Each term side by side")
-    return xlsx(b.wb, f"printed-term-{t}-{y}.xlsx")
+    return xlsx(b.wb, f"printed-term-{t}-{y}.xlsx", request, f"Printed in {r['title']}", when)

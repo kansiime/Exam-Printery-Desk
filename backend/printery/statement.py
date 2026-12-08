@@ -115,6 +115,10 @@ def school_statement_excel(request, school_id):
     if not school:
         return Response(status=404)
     st = statement(school, request)
+    name = "".join(ch if ch.isalnum() else "-" for ch in st["school"]["name"]).strip("-")
+    if request.query_params.get("file") == "pdf":
+        from .pdf import pdf_response, statement_pdf
+        return pdf_response(statement_pdf(st), f"statement-{name}.pdf")
     s, sm = st["school"], st["summary"]
     b = Book()
     lp = sm["last_payment"]
@@ -141,5 +145,4 @@ def school_statement_excel(request, school_id):
     b.sheet("Notes and promises", ["Date", "What they said", "Promised (UGX)", "Promised by", "Noted by"],
             [[timezone.localtime(n["date"]).strftime("%d %b %Y"), n["text"], n["promised_amount"] or "", n["promised_date"] or "", n["by"]]
              for n in st["notes"]])
-    name = "".join(ch if ch.isalnum() else "-" for ch in s["name"]).strip("-")
     return xlsx(b.wb, f"statement-{name}.xlsx")
