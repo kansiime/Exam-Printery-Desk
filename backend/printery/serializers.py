@@ -128,6 +128,16 @@ class ExamSerializer(serializers.ModelSerializer):
                   "series", "level", "order_no"]
         # Term exam classes are made through /api/series/, so their price follows the round's price bands.
         read_only_fields = ["closed_at", "series", "level", "order_no"]
+        extra_kwargs = {"price": {"required": False}}  # from Settings ("other exams") when not given
+
+    def validate(self, data):
+        if self.instance is None and not data.get("price"):
+            from .branch_settings import other_price
+            price = other_price()
+            if not price:
+                raise serializers.ValidationError({"price": "Set the price per copy for other exams in Settings first."})
+            data["price"] = price
+        return data
 
 
 class PrintStartSerializer(serializers.ModelSerializer):

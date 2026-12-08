@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { DataTable, Disclosure, EmptyCard, ErrorNote, PageHead, Pill, useAction, useToast } from "@/components/ui";
@@ -103,31 +104,38 @@ const blankLines = (): Line[] => CLASSES.map(([level]) => ({ level, qty: 0 }));
 function NewSeries({ onDone }: { onDone: () => void }) {
   const { busy, run } = useAction();
   const [lines, setLines] = useState<Line[]>(blankLines());
-  const [prices, setPrices] = useState<[number, number]>([0, 0]);
+  const [kind, setKind] = useState("BOT");
+  const settings = useData<{ [k: string]: number | null }[]>("settings");
+  const st = settings.data?.length === 1 ? settings.data[0] : null;
+  const k = kind.toLowerCase();
+  const lower = st?.[`${k}_lower`] ?? null, upper = st?.[`${k}_upper`] ?? null;
+  const prices: [number, number] | undefined = lower != null && upper != null ? [lower, upper] : undefined;
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("series", { body: {
-        kind: f.get("kind"), term: Number(f.get("term")), year: Number(f.get("year")), lower_price: prices[0], upper_price: prices[1],
+        kind: f.get("kind"), term: Number(f.get("term")), year: Number(f.get("year")), 
         exam_date: f.get("exam_date") || null, note: f.get("note"), sides: Number(f.get("sides")), numbered: f.get("numbered") === "1",
         lines: lines.filter((l) => l.qty > 0),
       } }), "Term exam ordered. The printers have been told.");
-      if (ok) { form.reset(); setLines(blankLines()); setPrices([0, 0]); onDone(); }
+      if (ok) { form.reset(); setLines(blankLines()); setKind("BOT"); onDone(); }
     }}>
       <div className="grid3">
-        <label>Exam<select name="kind" defaultValue="BOT">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label>Exam<select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <label>Term<select name="term" defaultValue="1"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option></select></label>
         <label>Year<input name="year" type="number" min={2000} max={2100} inputMode="numeric" required defaultValue={new Date().getFullYear()} /></label>
-        <label>Price per copy, Baby class to P.3 (UGX)<input type="number" min={0} inputMode="numeric" required value={prices[0] || ""} onChange={(e) => setPrices([Number(e.target.value), prices[1]])} placeholder="e.g. 1000" /></label>
-        <label>Price per copy, P.4 to P.7 (UGX)<input type="number" min={0} inputMode="numeric" required value={prices[1] || ""} onChange={(e) => setPrices([prices[0], Number(e.target.value)])} placeholder="e.g. 1500" /></label>
         <label>Exam date (optional)<input name="exam_date" type="date" /></label>
         <label>Printed on<select name="sides" defaultValue="1"><option value="1">One side</option><option value="2">Both sides</option></select></label>
         <label>Serial numbers on copies<select name="numbered" defaultValue="1"><option value="1">Yes</option><option value="0">No</option></select></label>
         <label>Note for the printers (optional)<input name="note" maxLength={300} /></label>
       </div>
+      {settings.data && (prices
+        ? <p className="mini" style={{ margin: 0 }}>Prices from <Link href="/owner/settings">Settings</Link>: Baby class to P.3 {ugx(prices[0])}, P.4 to P.7 {ugx(prices[1])} per copy.</p>
+        : st ? <div className="banner info">Set the {kind} prices per copy in <Link href="/owner/settings">Settings</Link> before ordering.</div>
+        : <div className="banner info">Choose a branch at the top of the screen to order.</div>)}
       <ClassGrid lines={lines} setLines={setLines} prices={prices} />
-      <div><button disabled={busy}>Order the term exam</button></div>
+      <div><button disabled={busy || !prices}>Order the term exam</button></div>
     </form>
   );
 }

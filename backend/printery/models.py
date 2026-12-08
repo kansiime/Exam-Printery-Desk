@@ -631,3 +631,20 @@ class CopyRequest(Base):
 
     class Meta(Base.Meta):
         ordering = ["-created_at"]
+
+
+class BranchSettings(models.Model):
+    """A branch's settings, set on the Settings screen by its manager or the super admin.
+    Prices per copy live here, so an order only says how many copies to print."""
+
+    branch = models.OneToOneField("accounts.Branch", on_delete=models.CASCADE, null=True, blank=True, related_name="settings")
+    bot_lower = models.PositiveIntegerField(null=True, blank=True, help_text="BOT, Baby class to P.3 (UGX per copy)")
+    bot_upper = models.PositiveIntegerField(null=True, blank=True, help_text="BOT, P.4 to P.7")
+    mot_lower = models.PositiveIntegerField(null=True, blank=True)
+    mot_upper = models.PositiveIntegerField(null=True, blank=True)
+    eot_lower = models.PositiveIntegerField(null=True, blank=True)
+    eot_upper = models.PositiveIntegerField(null=True, blank=True)
+    other_price = models.PositiveIntegerField(null=True, blank=True, help_text="Any other exam (mocks and so on)")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(USER, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    history = HistoricalRecords()

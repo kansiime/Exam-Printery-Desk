@@ -3,7 +3,7 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
-from printery import branches, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
+from printery import branch_settings, branches, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
 from printery import views as v
 
 router = DefaultRouter()
@@ -63,6 +63,7 @@ api = [
     path("store-report/", store_report.store_report_file),
     path("printer-report/", printer_report.printer_report_file),
     path("manager-report/", manager_report.manager_report_file),
+    path("settings/", branch_settings.branch_settings),
     path("weekly-reports/", weekly.weekly_reports),
     path("weekly-reports/send-now/", weekly.weekly_send_now),
     path("weekly-reports/<int:report_id>/file/", weekly.weekly_report_file),

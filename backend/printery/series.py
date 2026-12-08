@@ -126,6 +126,8 @@ class SeriesSerializer(serializers.ModelSerializer):
     class Meta:
         model = ExamSeries
         fields = ["id", "kind", "term", "year", "lower_price", "upper_price", "exam_date", "note"]
+        # Prices come from Settings when the order doesn't give them.
+        extra_kwargs = {"lower_price": {"required": False}, "upper_price": {"required": False}}
 
     def validate_year(self, year):
         if not 2000 <= year <= 2100:
@@ -139,6 +141,13 @@ class SeriesSerializer(serializers.ModelSerializer):
             dupes = dupes.exclude(pk=self.instance.pk)
         if dupes.exists():
             raise serializers.ValidationError(f"{kind} Term {term} {year} already exists. Add an extra order to it instead.")
+        if self.instance is None:
+            from .branch_settings import term_prices
+            lower, upper = term_prices(kind)
+            data.setdefault("lower_price", lower)
+            data.setdefault("upper_price", upper)
+            if data["lower_price"] is None or data["upper_price"] is None:
+                raise serializers.ValidationError(f"Set the {kind} prices per copy in Settings first.")
         return data
 
 
