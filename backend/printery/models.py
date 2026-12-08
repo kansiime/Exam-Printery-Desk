@@ -168,6 +168,8 @@ class Exam(Cancellable):
     series = models.ForeignKey(ExamSeries, on_delete=models.PROTECT, null=True, blank=True, related_name="exams")
     level = models.CharField(max_length=2, choices=Level.choices, blank=True)
     order_no = models.PositiveSmallIntegerField(default=1, help_text="1 for the first order of a term exam, 2, 3… for extra orders")
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False,
+                                 help_text="Random code in the QR links on copies, so they don't show the exam's number")
     history = HistoricalRecords()
 
     PARENTS = ("series",)

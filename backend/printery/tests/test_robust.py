@@ -95,6 +95,21 @@ def test_qr_verification(api, team, django_capture_on_commit_callbacks):
     assert owner.filter(title__startswith="A fake QR").exists()
 
 
+def test_new_qr_links_use_a_random_code(api, team):
+    from printery.extras import code_sig
+    exam = full_flow(api, team)
+    sell(api, exam, serials="1-30")
+    anon = APIClient()
+    r = api["owner"].get(f"/api/exams/{exam['id']}/qr-codes/").data
+    code, first = r["code"], r["codes"][0]
+    assert len(code) == 32 and str(exam["id"]) != code and first["sig"] == code_sig(code, 1)
+    assert anon.get(f"/api/verify/c/{code}/1/{first['sig']}/").data["result"] == "sold"
+    assert anon.get(f"/api/verify/c/{code}/2/{first['sig']}/").data["result"] == "fake"  # signature is per copy
+    assert anon.get(f"/api/verify/c/{'0' * 32}/1/{first['sig']}/").data["result"] == "fake"
+    assert anon.get(f"/api/verify/c/not-a-code/1/{first['sig']}/").data["result"] == "fake"
+    assert anon.get(f"/api/verify/{exam['id']}/1/{copy_sig(exam['id'], 1)}/").data["result"] == "sold"  # old stickers still work
+
+
 def test_gps_far_from_school_is_flagged(api, team):
     exam = full_flow(api, team)
     assert sell(api, exam, copies=5, serials="1-5", latitude="0.347596", longitude="32.582520").status_code == 201  # sets school location

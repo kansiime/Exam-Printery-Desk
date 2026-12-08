@@ -16,9 +16,11 @@ export default function Verify() {
   const [error, setError] = useState("");
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    const e = q.get("e"), s = q.get("s"), k = q.get("k");
-    if (!e || !s || !k || !/^\d+$/.test(e) || !/^\d+$/.test(s) || !/^[0-9a-f]+$/i.test(k)) { setError("This link is incomplete. Scan the QR code on the copy again."); return; }
-    fetch(`/api/verify/${e}/${s}/${k}/`).then((x) => x.json()).then(setR).catch(() => setError("Could not check right now. Try again in a minute."));
+    // New stickers carry the exam's random code (c); older ones carry its number (e) and still work.
+    const c = q.get("c"), e = q.get("e"), s = q.get("s"), k = q.get("k");
+    const exam = c && /^[0-9a-f]{32}$/i.test(c) ? `c/${c}` : e && /^\d+$/.test(e) ? e : "";
+    if (!exam || !s || !k || !/^\d+$/.test(s) || !/^[0-9a-f]+$/i.test(k)) { setError("This link is incomplete. Scan the QR code on the copy again."); return; }
+    fetch(`/api/verify/${exam}/${s}/${k}/`).then((x) => x.json()).then(setR).catch(() => setError("Could not check right now. Try again in a minute."));
   }, []);
   return (
     <div className="loginpage">

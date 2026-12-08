@@ -173,7 +173,7 @@ When an exam is finished, the owner taps **Close exam** on the Overview. Its rec
 ## GPS, QR codes and alerts when the app is closed
 
 - **GPS:** each school visit saves the phone's location. The first visit fixes where the school is; later visits recorded more than 5 km away are flagged, and visits without location are listed.
-- **QR codes:** on **QR stickers** (owner and printer), make a sheet of stickers for an exam's serial numbers and print it on sticker paper, one per copy. Anyone scanning a copy sees whether it is genuine and which school it was sold to. A copy that was never sold, was printed beyond the count, or has a fake code alerts the owner immediately.
+- **QR codes:** on **QR stickers** (owner and printer), make a sheet of stickers for an exam's serial numbers and print it on sticker paper, one per copy. Anyone scanning a copy sees whether it is genuine and which school it was sold to. A copy that was never sold, was printed beyond the count, or has a fake code alerts the owner immediately. The link in each code carries the exam's random code (not its number) and a secret signature for that copy, so it doesn't show how many exams the printery has made and can't be made up. Stickers printed before this change carry the exam's number and still work.
 - **Alerts when the app is closed:** in the bell menu, tap **Turn on**. Android phones: works in Chrome. iPhones: first add the app to the Home Screen (Share → Add to Home Screen), open it from there, then turn alerts on. The server makes its own push keys; to use fixed keys set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (`python manage.py generate_vapid_keys`).
 
 ## Reports
