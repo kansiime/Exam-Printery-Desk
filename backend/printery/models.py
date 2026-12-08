@@ -76,8 +76,56 @@ class Cancellable(Base):
         abstract = True
 
 
+class Level(models.TextChoices):
+    """School classes, in order. Baby class to P.3 share one price, P.4 to P.7 another."""
+
+    BABY = "B", "Baby class"
+    MIDDLE = "M", "Middle class"
+    TOP = "T", "Top class"
+    P1 = "P1", "P.1"
+    P2 = "P2", "P.2"
+    P3 = "P3", "P.3"
+    P4 = "P4", "P.4"
+    P5 = "P5", "P.5"
+    P6 = "P6", "P.6"
+    P7 = "P7", "P.7"
+
+
+LEVELS = [c[0] for c in Level.choices]
+LOWER_LEVELS = {"B", "M", "T", "P1", "P2", "P3"}  # priced at the lower (Baby to P.3) price
+
+
+class ExamSeries(Cancellable):
+    """One round of term exams, e.g. BOT Term 1 2027: a print order for each class, and any extra
+    orders during that round. Classes Baby to P.3 have one price, P.4 to P.7 another."""
+
+    class Kind(models.TextChoices):
+        BOT = "BOT", "Beginning of Term"
+        MOT = "MOT", "Mid of Term"
+        EOT = "EOT", "End of Term"
+
+    kind = models.CharField(max_length=3, choices=Kind.choices)
+    term = models.PositiveSmallIntegerField(choices=[(1, "Term 1"), (2, "Term 2"), (3, "Term 3")])
+    year = models.PositiveSmallIntegerField()
+    lower_price = models.PositiveIntegerField(help_text="Price per copy for Baby class to P.3 (UGX)")
+    upper_price = models.PositiveIntegerField(help_text="Price per copy for P.4 to P.7 (UGX)")
+    exam_date = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    history = HistoricalRecords()
+
+    @property
+    def title(self):
+        return f"{self.kind} Term {self.term} {self.year}"
+
+    def price_for(self, level):
+        return self.lower_price if level in LOWER_LEVELS else self.upper_price
+
+    def __str__(self):
+        return self.title
+
+
 class Exam(Cancellable):
-    """A print order posted by the owner."""
+    """A print order posted by the owner: one class of a term exam, or any other exam."""
 
     name = models.CharField(max_length=200)
     ordered_qty = models.PositiveIntegerField()
@@ -89,7 +137,12 @@ class Exam(Cancellable):
     exam_date = models.DateField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True, help_text="Closed exams are locked: no more printing, issuing or selling")
     closed_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    series = models.ForeignKey(ExamSeries, on_delete=models.PROTECT, null=True, blank=True, related_name="exams")
+    level = models.CharField(max_length=2, choices=Level.choices, blank=True)
+    order_no = models.PositiveSmallIntegerField(default=1, help_text="1 for the first order of a term exam, 2, 3… for extra orders")
     history = HistoricalRecords()
+
+    PARENTS = ("series",)
 
     def __str__(self):
         return self.name

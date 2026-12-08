@@ -21,7 +21,7 @@ from .permissions import is_boss
 
 # What appears in the history, with a plain name for each kind of record.
 TRACKED = [
-    (m.Exam, "Print order"), (m.PrintRun, "Printing"), (m.OtherPrint, "Other printing"), (m.StoreReceipt, "Store count"),
+    (m.ExamSeries, "Term exam"), (m.Exam, "Print order"), (m.PrintRun, "Printing"), (m.OtherPrint, "Other printing"), (m.StoreReceipt, "Store count"),
     (m.Issue, "Copies issued"), (m.Return, "Copies returned"), (m.School, "School"), (m.Visit, "Sale"), (m.Payment, "Debt payment"),
     (m.CashHandover, "Cash to store"), (m.OwnerHandover, "Cash to owner"), (m.PaperIssue, "Paper"), (m.StockCount, "Surprise count"),
     (m.SchoolCheck, "School check"), (m.DayClose, "Day close"), (m.Expense, "Expense"), (m.DebtNote, "Debt note"),
@@ -39,6 +39,8 @@ def describe(kind, h):
         if kind == "Account":
             name = f"{h.first_name} {h.last_name}".strip() or h.username
             return f"{name} ({dict(User.Role.choices).get(h.role, h.role)})"
+        if kind == "Term exam":
+            return f"{h.kind} Term {h.term} {h.year}"
         if kind in ("Print order", "School", "Branch"):
             return h.name
         if kind == "Sale":

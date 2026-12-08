@@ -116,8 +116,10 @@ class UserSerializer(serializers.ModelSerializer):
 class ExamSerializer(serializers.ModelSerializer):
     class Meta:
         model = Exam
-        fields = ["id", "name", "ordered_qty", "price", "pages", "sides", "numbered", "note", "exam_date", "created_at", "closed_at"]
-        read_only_fields = ["closed_at"]
+        fields = ["id", "name", "ordered_qty", "price", "pages", "sides", "numbered", "note", "exam_date", "created_at", "closed_at",
+                  "series", "level", "order_no"]
+        # Term exam classes are made through /api/series/, so their price follows the round's price bands.
+        read_only_fields = ["closed_at", "series", "level", "order_no"]
 
 
 class PrintStartSerializer(serializers.ModelSerializer):

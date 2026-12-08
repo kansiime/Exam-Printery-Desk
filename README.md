@@ -9,10 +9,18 @@ A system for running an exam printery when the owner is not always there. It tra
 | Role | Screens | What they do |
 |---|---|---|
 | **Super admin (owner)** | Branches, plus every manager screen | Creates branches and gives each a manager, adds anyone to any branch, works in one branch at a time (picker at the top) or looks at all branches together, gets every urgent warning from every branch |
-| **Branch manager** | Overview, Fraud checks, Printing, Store, Debts, Schools, Cash, Reports, Team, Change history, QR stickers, Pilot week (for their branch only) | Runs one branch: posts print orders and prices, creates the branch's printer, store and sales accounts, approves discounts, confirms cash, cancels wrong records, gets the branch's alerts |
+| **Branch manager** | Overview, Term exams, Fraud checks, Printing, Store, Debts, Schools, Cash, Reports, Team, Change history, QR stickers, Pilot week (for their branch only) | Runs one branch: posts print orders and prices, creates the branch's printer, store and sales accounts, approves discounts, confirms cash, cancels wrong records, gets the branch's alerts |
 | **Printer** | Printing, My activity | Records the copier meter reading and a photo before and after every job, plus copies printed and spoilt sheets |
 | **Store keeper** | Store, Cash, My activity | Folds and counts copies (without seeing the printer's figure), records serial numbers, issues copies to sales people, takes returns, receives cash from sales people and hands it to the manager |
 | **Sales person** | My field, Debts, My activity | Accepts issued copies, records each school sale (school, copies, price, payment, delivery note number and photo, serials), collects debts |
+
+### Term exams (BOT, MOT, EOT)
+- On **Term exams**, the manager orders a Beginning, Mid or End of Term exam (term and year) with copies and pages per copy for each class: Baby class (B), Middle class (M), Top class (T), P.1 to P.7. “Fill all classes” puts the same number in every class.
+- Two prices per exam: one for Baby class to P.3, one for P.4 to P.7. Changing them applies to open orders; sales already made keep their price.
+- More copies during the term (for some classes) are an **extra order**: order 2, 3… of the same exam.
+- Each class of each order is its own print order, so printing, store counts, issuing, sales and every fraud check work as for any print order. Printers get one alert per order.
+- **Download Excel** for one exam: Summary, By class, By price band (B–P.3 and P.4–P.7), By order, Printing jobs (meter readings, pages, extra pages, sheets of paper), Store, Schools (copies by class), Sales people (copies by class), Sales.
+- **Compare every term exam** in one Excel (optionally one year): copies ordered, copies printed, pages printed, sheets of paper, copies sold, sales value, money collected and debts, each exam by class, plus BOT/MOT/EOT by year.
 
 ### Branches
 - Every record (print orders, printing, store counts, sales, schools, cash, debts, expenses…) belongs to one branch. Managers and workers see and change only their own branch's records, even by guessing a record's number; a store keeper can only issue copies to sales people of their own branch.

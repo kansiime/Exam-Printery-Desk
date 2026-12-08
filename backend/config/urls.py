@@ -3,13 +3,14 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
-from printery import branches, extras, history, receipts, reports
+from printery import branches, extras, history, receipts, reports, series
 from printery import views as v
 
 router = DefaultRouter()
 router.register("branches", branches.BranchViewSet, basename="branch")
 router.register("users", v.UserViewSet, basename="user")
 router.register("exams", v.ExamViewSet, basename="exam")
+router.register("series", series.SeriesViewSet, basename="series")
 router.register("prints", v.PrintViewSet, basename="print")
 router.register("other-prints", v.OtherPrintViewSet, basename="other-print")
 router.register("receipts", v.ReceiptViewSet, basename="receipt")
@@ -51,6 +52,7 @@ api = [
     path("push/unsubscribe/", extras.push_unsubscribe),
     path("reports/", reports.report),
     path("reports/excel/", reports.report_excel),
+    path("series-excel/", series.all_series_excel),
     path("pilot/compare/", reports.pilot_compare),
     path("history/", history.history),
     path("receipts/<str:kind>/<int:obj_id>/", receipts.receipt_info),

@@ -121,6 +121,14 @@ h3 { font-size: 1rem; }
 @media (min-width: 900px) { .branchbar { margin-left: var(--side-w); padding: 8px 28px; } }
 .branchpick { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; color: var(--ink); }
 .branchpick select { width: auto; min-width: 160px; padding: 6px 10px; }
+/* Term exams: copies for each class */
+.classgrid { display: grid; gap: 10px; }
+.classgrid table { width: 100%; border-collapse: collapse; }
+.classgrid th { text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 4px 6px; }
+.classgrid td { padding: 4px 6px; border-top: 1px solid var(--line); }
+.classgrid td input { padding: 8px 10px; }
+.classgrid tr.upper td:first-child b { color: var(--accent); }
+.classgrid tfoot td { font-size: .9rem; padding-top: 10px; }
 .branchgrid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .branchgrid .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: .9rem; margin: 10px 0 0; }
 .branchgrid .kv dt { color: var(--muted); }
