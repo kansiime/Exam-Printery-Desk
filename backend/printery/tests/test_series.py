@@ -62,7 +62,7 @@ def test_excel_shows_papers_printed_by_class_order_school_and_seller(api, team):
     post(api["printer"], f"/api/prints/{run['id']}/finish/", {"qty": 1000, "spoilt": 3, "meter_after": 5000 + 8003, "photo_after": photo()}, fmt="multipart")
     post(api["store"], "/api/receipts/", {"exam": p7.id, "qty": 1000})
     issue = post(api["store"], "/api/issues/", {"exam": p7.id, "sales": team["sales"].id, "qty": 100})
-    post(api["sales"], f"/api/issues/{issue['id']}/accept/", {})
+    post(api["sales"], f"/api/issues/{issue['id']}/accept/", {"counted": issue["qty"]})
     r = api["sales"].post("/api/visits/", {"client_id": "6f1c1b8e-0000-4000-8000-000000000001", "exam": p7.id, "new_school.name": "Hill Primary",
                                            "date": "2027-02-10", "copies": 60, "paid": 50000, "method": "cash", "note_no": "77",
                                            "note_photo": photo("n.jpg")}, format="multipart")
@@ -74,7 +74,8 @@ def test_excel_shows_papers_printed_by_class_order_school_and_seller(api, team):
     res = api["owner"].get(f"/api/series/{sid}/excel/")
     assert res.status_code == 200 and "BOT-Term-1-2027.xlsx" in res["Content-Disposition"]
     wb = load_workbook(io.BytesIO(res.content))
-    assert wb.sheetnames == ["Summary", "By class", "By price band", "By order", "Printing jobs", "Store", "Schools", "Sales people", "Sales"]
+    assert wb.sheetnames == ["Summary", "By class", "By price band", "By order", "Printing jobs", "Store", "Schools", "Sales people",
+                             "Debts", "Copies with sales people", "Sales"]
     by_class = [r for r in wb["By class"].iter_rows(values_only=True)]
     head = by_class[0]
     p7_row = next(r for r in by_class if r[0] == "P.7")

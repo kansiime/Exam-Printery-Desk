@@ -114,6 +114,14 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class ExamSerializer(serializers.ModelSerializer):
+    def to_representation(self, exam):
+        data = super().to_representation(exam)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and not user.is_superuser and user.role in (User.Role.STORE, User.Role.SALES):
+            data.pop("ordered_qty", None)  # counts are blind: no number to copy from
+        return data
+
     class Meta:
         model = Exam
         fields = ["id", "name", "ordered_qty", "price", "pages", "sides", "numbered", "note", "exam_date", "created_at", "closed_at",
@@ -220,10 +228,21 @@ class IssueSerializer(serializers.ModelSerializer):
     sales_name = serializers.CharField(source="sales.display_name", read_only=True)
     by = serializers.CharField(source="created_by.display_name", read_only=True, default="")
 
+    disputed = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = Issue
-        fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "accepted_at", "created_at", "by"]
-        read_only_fields = ["accepted_at"]
+        fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "accepted_at", "created_at", "by",
+                  "sales_count", "count_tries", "disputed"]
+        read_only_fields = ["accepted_at", "sales_count", "count_tries"]
+
+    def to_representation(self, issue):
+        data = super().to_representation(issue)
+        request = self.context.get("request")
+        if request is not None and request.user.role == User.Role.SALES and not request.user.is_superuser and not issue.accepted_at:
+            # Blind count: until their own count matches, the sales person doesn't see how many were issued.
+            data["qty"] = data["serials"] = None
+        return data
 
     def validate(self, data):
         not_closed(data["exam"])

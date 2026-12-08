@@ -217,8 +217,16 @@ class Issue(Cancellable):
     sales = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="issues")
     qty = models.PositiveIntegerField()
     serials = models.CharField(max_length=500, blank=True)
+    # Blind count: the sales person counts what they were given without seeing the store's number.
+    # Only a count that matches accepts the copies; a different count is held for the manager.
+    sales_count = models.PositiveIntegerField(null=True, blank=True, help_text="What the sales person counted (last try)")
+    count_tries = models.PositiveSmallIntegerField(default=0)
     accepted_at = models.DateTimeField(null=True, blank=True)
     history = HistoricalRecords()
+
+    @property
+    def disputed(self):
+        return not self.accepted_at and self.sales_count is not None and self.sales_count != self.qty
 
 
 class Return(Cancellable):

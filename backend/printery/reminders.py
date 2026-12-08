@@ -129,8 +129,8 @@ def branch_reminders(now=None):
         age, exam = now - x.created_at, L.exams.get(x.exam_id)
         name = exam.name if exam else "an exam"
         if age > ACCEPT_REMIND:
-            send([L.users[x.sales_id]], f"Accept the {x.qty:,} copies of {name}",
-                 "Count them and tap “I received” on your field screen. If the number is wrong, tell the store keeper.",
+            send([L.users[x.sales_id]], f"Count and accept your copies of {name}",
+                 "Count them and enter how many you received on your field screen.",
                  "/field", ACTION, f"rem:issue:{x.id}:1")
         if age > ACCEPT_OWNER:
             recipients = owners + ([L.users[x.created_by_id]] if x.created_by_id in L.users else [])

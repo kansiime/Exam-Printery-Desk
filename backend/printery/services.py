@@ -130,7 +130,8 @@ class Ledger:
         vs = [v for v in self.visits if v.sales_id == user_id]
         per_exam = defaultdict(int)
         for x in iss:
-            per_exam[x.exam_id] += x.qty
+            if x.accepted_at:  # copies count as theirs once their own count matched
+                per_exam[x.exam_id] += x.qty
         for x in ret:
             per_exam[x.exam_id] -= x.qty
         for v in vs:
@@ -141,7 +142,8 @@ class Ledger:
             p.amount for p in self.payments if p.sales_id == user_id and p.method == Method.MOMO)
         handed = sum(c.amount for c in self.cash if c.sales_id == user_id)
         return {
-            "issued": sum(x.qty for x in iss), "returned": sum(x.qty for x in ret), "sold": sum(v.copies for v in vs),
+            "issued": sum(x.qty for x in iss if x.accepted_at), "not_accepted": sum(x.qty for x in iss if not x.accepted_at),
+            "returned": sum(x.qty for x in ret), "sold": sum(v.copies for v in vs),
             "holding": sum(per_exam.values()), "per_exam": dict(per_exam),
             "cash_collected": cash_collected, "momo": momo, "handed": handed,
             "cash_held": cash_collected - handed, "debt": sum(self.visit_debt(v) for v in vs),
@@ -285,6 +287,10 @@ def branch_audit(ledger=None):
         if st["pending_issues"]:
             n = sum(x.qty for x in L.issues if x.id in st["pending_issues"])
             warn.append(f"{u.display_name} has not yet accepted {n:,} issued copies.")
+        for x in L.issues:
+            if x.sales_id == u.id and x.disputed:
+                bad.append(f"{L.exams[x.exam_id].name if x.exam_id in L.exams else 'An exam'}: the store issued {x.qty:,} copies to "
+                           f"{u.display_name}, who counted {x.sales_count:,}. Recount them together.")
 
     # 5. Debts past promised date, school SMS disputes
     for v in L.visits:

@@ -235,8 +235,9 @@ class Book:
         self.wb, self.first = Workbook(), True
         self.head_font, self.head_fill, self.bold = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="2153E0"), Font(bold=True)
 
-    def sheet(self, title, headers, rows, total=False, note=None, no_sum=("Price (UGX)", "Order", "Pages per copy", "Meter before", "Meter after",
-                                                                            "Price B–P.3", "Price P.4–P.7", "Price", "Orders")):
+    NO_SUM = ("Price (UGX)", "Order", "Pages per copy", "Meter before", "Meter after", "Price B–P.3", "Price P.4–P.7", "Price", "Orders")
+
+    def sheet(self, title, headers, rows, total=False, note=None, no_sum=NO_SUM):
         from openpyxl.utils import get_column_letter
         ws = self.wb.active if self.first else self.wb.create_sheet()
         self.first = False
@@ -328,6 +329,30 @@ def series_workbook(f):
             [[L.name(uid), len({v.school_id for v in f.visits if v.sales_id == uid})] + [r["copies"].get(x, 0) for x in levels]
              + [sum(r["copies"].values()), r["value"], r["paid"], r["debt"]] for uid, r in sorted(people.items(), key=lambda kv: L.name(kv[0]))],
             total=True, note="Copies each sales person sold, class by class")
+    today = timezone.localdate()
+    debts = sorted((v for v in f.visits if L.visit_debt(v) > 0), key=lambda v: (v.school.name.lower(), v.date))
+    b.sheet("Debts", ["School", "Contact", "Phone", "Class", "Order", "Sale date", "Copies", "Value (UGX)", "Paid (UGX)", "Owes (UGX)",
+                      "Promised by", "Days since sale", "Overdue", "Sold by"],
+            [[v.school.name, v.school.contact, v.school.phone, LABEL.get(level_of[v.exam_id], ""), exams[v.exam_id].order_no, v.date, v.copies,
+              L.visit_value(v), f.paid(v), L.visit_debt(v), v.due or "", (today - v.date).days, "Yes" if v.due and v.due < today else "No",
+              L.name(v.sales_id)] for v in debts], total=True, no_sum=Book.NO_SUM + ("Days since sale",),
+            note=f"Schools that still owe for {s.title}, on {today:%d %b %Y}")
+    held = []
+    for uid in sorted({x.sales_id for x in L.issues if x.exam_id in exams}, key=L.name):
+        for e in f.exams:
+            iss = [x for x in L.issues if x.exam_id == e.id and x.sales_id == uid]
+            if not iss:
+                continue
+            accepted = sum(x.qty for x in iss if x.accepted_at)
+            returned = sum(x.qty for x in L.returns if x.exam_id == e.id and x.sales_id == uid)
+            sold = sum(v.copies for v in f.visits if v.exam_id == e.id and v.sales_id == uid)
+            held.append([L.name(uid), LABEL.get(e.level, e.name), e.order_no, sum(x.qty for x in iss), accepted,
+                         sum(x.qty for x in iss if not x.accepted_at),
+                         sum(x.count_tries - (1 if x.accepted_at else 0) for x in iss),
+                         returned, sold, accepted - returned - sold])
+    b.sheet("Copies with sales people", ["Sales person", "Class", "Order", "Issued by store", "Counted and accepted by sales person",
+                                         "Waiting for their count", "Wrong counts before it matched", "Returned", "Sold", "Holding now"],
+            held, total=True, note="Every copy a sales person took: they count it themselves before it is theirs")
     b.sheet("Sales", ["Date", "School", "Class", "Order", "Sold by", "Copies", "Price", "Value", "Paid", "Owes", "Delivery note", "Serials"],
             [[v.date, v.school.name, LABEL.get(level_of[v.exam_id], ""), exams[v.exam_id].order_no, L.name(v.sales_id), v.copies, v.price,
               L.visit_value(v), f.paid(v), L.visit_debt(v), v.note_no, v.serials] for v in sorted(f.visits, key=lambda v: (v.date, v.id))])

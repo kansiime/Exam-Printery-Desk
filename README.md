@@ -11,15 +11,15 @@ A system for running an exam printery when the owner is not always there. It tra
 | **Super admin (owner)** | Branches, plus every manager screen | Creates branches and gives each a manager, adds anyone to any branch, works in one branch at a time (picker at the top) or looks at all branches together, gets every urgent warning from every branch |
 | **Branch manager** | Overview, Term exams, Fraud checks, Printing, Store, Debts, Schools, Cash, Reports, Team, Change history, QR stickers, Pilot week (for their branch only) | Runs one branch: posts print orders and prices, creates the branch's printer, store and sales accounts, approves discounts, confirms cash, cancels wrong records, gets the branch's alerts |
 | **Printer** | Printing, My activity | Records the copier meter reading and a photo before and after every job, plus copies printed and spoilt sheets |
-| **Store keeper** | Store, Cash, My activity | Folds and counts copies (without seeing the printer's figure), records serial numbers, issues copies to sales people, takes returns, receives cash from sales people and hands it to the manager |
-| **Sales person** | My field, Debts, My activity | Accepts issued copies, records each school sale (school, copies, price, payment, delivery note number and photo, serials), collects debts |
+| **Store keeper** | Store, Cash, My activity | Folds and counts copies (without seeing how many were ordered or printed), records serial numbers, issues copies to sales people, takes returns, receives cash from sales people and hands it to the manager |
+| **Sales person** | My field, Debts, My activity | Counts the copies the store gives them and enters that number (they don't see the store's number); only a matching count makes the copies theirs. Records each school sale (school, copies, price, payment, delivery note number and photo, serials), collects debts |
 
 ### Term exams (BOT, MOT, EOT)
 - On **Term exams**, the manager orders a Beginning, Mid or End of Term exam (term and year) with copies and pages per copy for each class: Baby class (B), Middle class (M), Top class (T), P.1 to P.7. “Fill all classes” puts the same number in every class.
 - Two prices per exam: one for Baby class to P.3, one for P.4 to P.7. Changing them applies to open orders; sales already made keep their price.
 - More copies during the term (for some classes) are an **extra order**: order 2, 3… of the same exam.
 - Each class of each order is its own print order, so printing, store counts, issuing, sales and every fraud check work as for any print order. Printers get one alert per order.
-- **Download Excel** for one exam: Summary, By class, By price band (B–P.3 and P.4–P.7), By order, Printing jobs (meter readings, pages, extra pages, sheets of paper), Store, Schools (copies by class), Sales people (copies by class), Sales.
+- **Download Excel** for one exam: Summary, By class, By price band (B–P.3 and P.4–P.7), By order, Printing jobs (meter readings, pages, extra pages, sheets of paper), Store, Schools (copies by class, what each paid and owes), Sales people (copies by class), Debts (every unpaid sale: school, phone, class, order, amount owed, promised date, days since sale, overdue, who sold it), Copies with sales people (issued, counted and accepted, waiting for their count, wrong counts, returned, sold, still holding), Sales. Each extra order is its own line, so a first order of 400 for every class followed by P.7 orders of 300 and 200 on other days shows P.7 as 3 orders and 900 copies on By class, and as three dated lines on By order.
 - **Compare every term exam** in one Excel (optionally one year): copies ordered, copies printed, pages printed, sheets of paper, copies sold, sales value, money collected and debts, each exam by class, plus BOT/MOT/EOT by year.
 
 ### Branches
@@ -39,7 +39,8 @@ Cash flow: **school → sales person → store keeper → owner (confirmed)**. M
 
 ### Fraud checks
 - **Copier meter:** pages printed must equal copies × pages per copy + spoilt sheets, and every meter page must belong to a recorded job (gaps are flagged). Readings come with photos.
-- **Blind count:** the store keeper counts without seeing the printer's number; differences are flagged.
+- **Blind count:** the store keeper counts without seeing the printed or ordered number; differences are flagged.
+- **Blind count by the sales person:** the sales person counts what the store gave them and types the number without seeing it. A different number accepts nothing and urgently alerts the store keeper and manager to recount together; the Excel shows every wrong count.
 - **Serial numbers:** counted range, issued ranges, ranges sold to each school. Flags numbers outside the counted range (extra printing), numbers sold twice, and numbers sold by someone never issued them.
 - **Paper:** reams given by the owner vs sheets used by the meter, checked in surprise counts.
 - **Surprise stock counts** by the owner, with the expected figures hidden until saved.

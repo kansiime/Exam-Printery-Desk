@@ -274,19 +274,40 @@ class IssueViewSet(CreateListViewSet):
 
     def perform_create(self, serializer):
         x = serializer.save(created_by=self.request.user)
-        N.tell([x.sales], f"{self.request.user.display_name} issued you {x.qty:,} copies of {x.exam.name}",
-               "Count them, then tap “I received” to accept.", "/field", Notification.Level.ACTION)
+        # No number: the sales person counts the copies themselves (blind count).
+        N.tell([x.sales], f"{self.request.user.display_name} gave you copies of {x.exam.name}",
+               "Count them yourself and enter how many you received.", "/field", Notification.Level.ACTION)
         N.check_findings()
 
     @action(detail=True, methods=["post"])
     def accept(self, request, pk=None):
+        """The sales person enters the copies they counted. A match accepts them; a different count is held
+        and the store keeper and manager are told, so they recount together."""
         issue = self.get_object()
-        if not issue.accepted_at:
+        if issue.accepted_at:
+            return Response(S.IssueSerializer(issue, context={"request": request}).data)
+        try:
+            counted = int(request.data.get("counted"))
+            assert counted >= 0
+        except (TypeError, ValueError, AssertionError):
+            return Response({"counted": "Count the copies and enter how many you received."}, status=400)
+        issue.sales_count, issue.count_tries = counted, issue.count_tries + 1
+        fields = ["sales_count", "count_tries"]
+        if counted == issue.qty:
             issue.accepted_at = timezone.now()
-            issue.save(update_fields=["accepted_at"])
+            fields.append("accepted_at")
+        issue.save(update_fields=fields)
+        name, exam = request.user.display_name, issue.exam.name
+        if issue.accepted_at:
             if issue.created_by:
-                N.tell([issue.created_by], f"{request.user.display_name} accepted {issue.qty:,} copies of {issue.exam.name}", "", "/store")
-        return Response(S.IssueSerializer(issue).data)
+                N.tell([issue.created_by], f"{name} counted and accepted {issue.qty:,} copies of {exam}", "Counts match.", "/store")
+            return Response(S.IssueSerializer(issue, context={"request": request}).data)
+        N.tell(([issue.created_by] if issue.created_by else []) + N.people(OWNER, level=Notification.Level.URGENT),
+               f"{name}'s count doesn't match: {exam}",
+               f"The store issued {issue.qty:,} copies; {name} counted {counted:,} (try {issue.count_tries}). Recount together. "
+               "If the store's number is wrong, cancel the issue and issue the right number.", "/store", Notification.Level.URGENT)
+        return Response({"counted": "Your count doesn't match the store's. Nothing was accepted. Count again with the store keeper; "
+                                    "the store keeper and manager have been told.", "matched": False}, status=400)
 
 
 class ReturnViewSet(CreateListViewSet):
@@ -630,8 +651,10 @@ def field_summary(request):
     st = L.sales_stats(request.user.id)
     holding = [{"exam": k, "name": L.exams[k].name, "qty": v, "price": L.exams[k].price, "numbered": L.exams[k].numbered}
                for k, v in st["per_exam"].items() if v > 0 and k in L.exams and not L.exams[k].closed_at]
-    pending = S.IssueSerializer(Issue.objects.filter(id__in=st["pending_issues"]).select_related("exam", "sales", "created_by"), many=True).data
-    return Response({**{k: v for k, v in st.items() if k not in ("per_exam", "pending_issues")},
+    pending = S.IssueSerializer(Issue.objects.filter(id__in=st["pending_issues"]).select_related("exam", "sales", "created_by"), many=True,
+                                context={"request": request}).data
+    # Not "not_accepted": that would tell the sales person how many were issued before they count.
+    return Response({**{k: v for k, v in st.items() if k not in ("per_exam", "pending_issues", "not_accepted")},
                      "holding_by_exam": holding, "pending_issues": pending})
 
 
