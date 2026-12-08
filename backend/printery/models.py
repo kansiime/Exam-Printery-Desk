@@ -583,7 +583,8 @@ class WhatsAppMessage(models.Model):
 
 class WeeklyReport(models.Model):
     """A person's report for one week (Monday to Sunday), made and sent automatically every Monday morning.
-    The PDF is kept so it can be opened again; it is only served through the API, never as a public file."""
+    The PDF is kept in the database (a few dozen KB each), so it is never a public file and a scheduled job on
+    another machine can make it too."""
 
     user = models.ForeignKey(USER, on_delete=models.CASCADE, related_name="weekly_reports")
     branch = models.ForeignKey("accounts.Branch", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -591,7 +592,8 @@ class WeeklyReport(models.Model):
     start = models.DateField()
     end = models.DateField()
     title = models.CharField(max_length=200)
-    file = models.FileField(upload_to="weekly/%Y/%m/")
+    filename = models.CharField(max_length=200)
+    pdf = models.BinaryField()
     created_at = models.DateTimeField(auto_now_add=True)
     emailed_to = models.CharField(max_length=254, blank=True)
     email_error = models.CharField(max_length=300, blank=True)

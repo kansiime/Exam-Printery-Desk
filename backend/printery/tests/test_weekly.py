@@ -41,7 +41,7 @@ def test_everyone_gets_their_report_every_week(settings, django_capture_on_commi
     reports = {r.user.username: r for r in WeeklyReport.objects.all()}
     assert {r.kind for r in reports.values()} == {"manager", "printer", "store", "sales", "admin"}
     assert all(r.start == date(2026, 11, 30) and r.end == date(2026, 12, 6) for r in reports.values())
-    assert reports["asales"].file.read()[:4] == b"%PDF"
+    assert bytes(reports["asales"].pdf)[:4] == b"%PDF"
     # Emailed to those with an email address, as a PDF.
     assert sorted(m.to[0] for m in mail.outbox) == ["boss@example.com", "musa@example.com"]
     assert mail.outbox[0].attachments[0][2] == "application/pdf" and reports["asales"].emailed_to == "musa@example.com"

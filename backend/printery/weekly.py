@@ -4,7 +4,7 @@ Every Monday from 7am (settings WEEKLY_REPORT_DAY / WEEKLY_REPORT_HOUR) each per
 week, Monday to Sunday: sales people their sales report, store keepers their store report (blind, like their screen),
 printers their printing report, branch managers their manager's report, and the super admin theirs for every branch.
 
-Each PDF is kept (Weekly reports screen), the person is told in the app and on their phone, and, when email is set
+Each PDF is kept in the database (Weekly reports screen), the person is told in the app and on their phone, and, when email is set
 up, it is emailed to them as a PDF. The manager is told their staff's reports are ready; the super admin gets one
 message for the whole business. A missed Monday is caught up the next time this runs; nobody gets a week twice.
 
@@ -15,7 +15,6 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.core.cache import cache
-from django.core.files.base import ContentFile
 from django.core.mail import EmailMessage
 from django.db import IntegrityError
 from django.db.models import Q
@@ -96,7 +95,7 @@ def email(report, pdf):
             f"Hello {user.first_name or user.display_name},\n\nYour report for last week is attached as a PDF. "
             f"You can also open it in the app under Weekly reports.\n\n{settings.BUSINESS_NAME}",
             to=[user.email])
-        msg.attach(report.file.name.rsplit("/", 1)[-1], pdf, "application/pdf")
+        msg.attach(report.filename, pdf, "application/pdf")
         msg.send()
         report.emailed_to = user.email
     except Exception as e:  # a bad address or a mail server problem must not stop the other reports
@@ -118,9 +117,9 @@ def send_weekly_reports(now=None, branch=None):
         try:
             pdf, heading = build(user, start, end)
             who = "".join(ch if ch.isalnum() else "-" for ch in user.display_name).strip("-")
-            report = WeeklyReport(user=user, branch_id=None if user.is_admin else user.branch_id, kind=kind_of(user), start=start, end=end,
-                                  title=heading)
-            report.file.save(f"{report.kind}-report-{who}-{start}-to-{end}.pdf", ContentFile(pdf), save=False)
+            kind = kind_of(user)
+            report = WeeklyReport(user=user, branch_id=None if user.is_admin else user.branch_id, kind=kind, start=start, end=end,
+                                  title=heading, filename=f"{kind}-report-{who}-{start}-to-{end}.pdf", pdf=pdf)
             try:
                 report.save()
             except IntegrityError:
@@ -181,7 +180,7 @@ def visible(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def weekly_reports(request):
-    rows = list(visible(request)[:300])
+    rows = list(visible(request).defer("pdf")[:300])
     return Response({
         "next": f"{settings.WEEKLY_REPORT_HOUR}:00 every {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][settings.WEEKLY_REPORT_DAY]}",
         "on": settings.WEEKLY_REPORTS, "email": bool(settings.EMAIL_HOST),
@@ -198,8 +197,7 @@ def weekly_report_file(request, report_id):
     r = visible(request).filter(pk=report_id).first()
     if not r:
         return Response({"detail": "Not found."}, status=404)
-    with r.file.open("rb") as f:
-        return pdf_response(f.read(), r.file.name.rsplit("/", 1)[-1])
+    return pdf_response(bytes(r.pdf), r.filename)
 
 
 class Boss(BasePermission):
