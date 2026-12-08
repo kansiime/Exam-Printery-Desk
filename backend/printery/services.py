@@ -222,6 +222,47 @@ def audit(ledger=None):
     return merged
 
 
+def meter_check(exam, run):
+    """Does the copier meter agree with the copies the printer posted?
+
+    The meter counts pages. Orders used to give pages per copy, so the expected pages were known. Now orders are
+    counted in copies only, and the pages per copy are worked out from the meter: pages counted, less spoilt sheets,
+    divided by the copies posted, must come to a whole number (12 for a 12-page paper). If the printer posts 400
+    copies of a 12-page paper but prints 450, it comes to 13.5, so the extra printing shows.
+    Returns {"per_copy", "pages", "expected", "extra", "problem", "level"} (level "bad" or "warn", or "").
+    """
+    out = {"per_copy": None, "pages": exam.pages, "expected": None, "extra": None, "problem": "", "level": ""}
+    meter, qty = run.meter_pages, run.qty or 0
+    if not run.done_at or meter is None or qty <= 0:
+        return out
+    sides = exam.sides or 1
+    used = meter - run.spoilt * sides
+    out["per_copy"] = round(used / qty, 2)
+    if exam.pages:  # older orders that gave pages per copy
+        expected = exam.pages * qty + run.spoilt * sides
+        extra = meter - expected
+        out.update(expected=expected, extra=extra)
+        if extra > max(exam.pages, 1):
+            out.update(level="bad", problem=f"the copier counted {meter:,} pages, but {qty:,} copies × {exam.pages} pages + spoilt sheets "
+                                            f"should be {expected:,}. {extra:,} extra pages, about {extra // max(exam.pages, 1):,} extra copies.")
+        elif extra < -max(exam.pages, 1):
+            out.update(level="warn", problem=f"the copier counted fewer pages ({meter:,}) than the copies posted need ({expected:,}). Check the meter photos.")
+        return out
+    whole = max(round(used / qty), 1)
+    left = used - whole * qty
+    out.update(pages=whole, expected=whole * qty + run.spoilt * sides, extra=left)
+    if abs(left) > whole:  # more than one copy's worth of pages doesn't fit
+        out.update(level="bad", problem=f"the copier counted {meter:,} pages for {qty:,} copies ({run.spoilt} spoilt), which is "
+                                        f"{used / qty:.2f} pages per copy, not a whole number. More copies may have been printed than posted, "
+                                        f"or the spoilt sheets are wrong. Check the meter photos and count the copies.")
+    return out
+
+
+def class_key(exam):
+    """Orders of the same paper: one class of one term exam, or an exam and its "(more copies n)" orders."""
+    return ("s", exam.series_id, exam.level) if exam.series_id else ("e", exam.name.split(" (more copies")[0])
+
+
 def branch_audit(ledger=None):
     L = ledger or Ledger()
     bad, warn = [], []
@@ -229,27 +270,47 @@ def branch_audit(ledger=None):
 
     # 1. Copier meter vs copies posted
     meter_rows = []
+    per_class = defaultdict(list)
     for p in L.prints:
         if not p.done_at or p.exam_id not in L.exams:
             continue
         e = L.exams[p.exam_id]
-        meter = p.meter_pages
-        expected = e.pages * (p.qty or 0) + p.spoilt * e.sides
-        extra = None if meter is None else meter - expected
-        meter_rows.append({"exam": e.name, "exam_id": e.id, "machine": p.machine, "qty": p.qty, "pages": e.pages,
-                           "meter_before": p.meter_before, "meter_after": p.meter_after, "meter_pages": meter,
-                           "expected": expected, "extra": extra,
+        m = meter_check(e, p)
+        meter_rows.append({"exam": e.name, "exam_id": e.id, "machine": p.machine, "qty": p.qty, "pages": m["pages"],
+                           "per_copy": m["per_copy"], "pages_given": bool(e.pages),
+                           "meter_before": p.meter_before, "meter_after": p.meter_after, "meter_pages": p.meter_pages,
+                           "expected": m["expected"], "extra": m["extra"], "problem": m["problem"],
                            "photo_before": p.photo_before.url if p.photo_before else None,
                            "photo_after": p.photo_after.url if p.photo_after else None})
-        if extra is not None and extra > max(e.pages, 1):
-            bad.append(f"{e.name}: the copier counted {meter:,} pages, but {p.qty:,} copies × {e.pages} pages + spoilt "
-                       f"sheets should be {expected:,}. {extra:,} extra pages, about {extra // max(e.pages, 1):,} extra copies.")
-        elif extra is not None and extra < -max(e.pages, 1):
-            warn.append(f"{e.name}: the copier counted fewer pages ({meter:,}) than the copies posted need ({expected:,}). Check the meter photos.")
+        if m["problem"]:
+            (bad if m["level"] == "bad" else warn).append(f"{e.name}: {m['problem']}")
+        if not e.pages and m["pages"]:
+            per_class[class_key(e)].append((e.name, m["pages"], m["level"], p))
         if not p.photo_before or not p.photo_after:
             warn.append(f"{e.name}: meter photo missing ({'before' if not p.photo_before else 'after'}).")
         if e.ordered_qty and (p.qty or 0) < e.ordered_qty:
             warn.append(f"{e.name}: ordered {e.ordered_qty:,}, printer posted {p.qty:,}.")
+
+    # The same paper printed again must come to the same pages per copy.
+    for jobs in per_class.values():
+        clean = [(n, pg) for n, pg, lvl, _ in jobs if not lvl]
+        if clean:
+            # A job that didn't come to a whole number: the length of the paper from a clean job tells how much was extra.
+            true = min(pg for _, pg in clean)
+            for n, _, lvl, run in jobs:
+                if lvl:
+                    used = run.meter_pages - run.spoilt * (L.exams[run.exam_id].sides or 1)
+                    extra = used - true * (run.qty or 0)
+                    if extra > 0:
+                        bad.append(f"{n}: other orders of this paper show it has {true} pages, so the meter shows about "
+                                   f"{extra:,} extra pages, about {extra // true:,} extra copies.")
+        if len({pg for _, pg in clean}) > 1:
+            fewest = min(pg for _, pg in clean)
+            first = next(n for n, pg in clean if pg == fewest)
+            qtys = {n: r.qty or 0 for n, _, lvl, r in jobs if not lvl}
+            odd = ", ".join(f"{n} {pg} (about {(pg - fewest) * qtys[n] // fewest:,} extra copies)" for n, pg in clean if pg != fewest)
+            bad.append(f"The same paper came to different lengths on the copier meter: {first} {fewest} pages per copy, but {odd}. "
+                       f"Extra copies may have been printed on the longer one(s).")
 
     # 2. Meter continuity: every page must belong to a recorded job
     events = [(p.machine, p.meter_before, p.meter_after, L.exams[p.exam_id].name if p.exam_id in L.exams else "exam")

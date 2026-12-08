@@ -24,7 +24,7 @@ from rest_framework.response import Response
 from .models import LEVELS, LOWER_LEVELS, Exam, ExamSeries, Level, Notification
 from .notify import PRINTER, tell_roles
 from .permissions import OWNER, roles
-from .services import Ledger
+from .services import Ledger, meter_check
 
 LABEL = dict(Level.choices)
 BANDS = [("Baby class to P.3", LOWER_LEVELS), ("P.4 to P.7", set(LEVELS) - LOWER_LEVELS)]
@@ -104,7 +104,7 @@ class SeriesFigures:
 class LineSerializer(serializers.Serializer):
     level = serializers.ChoiceField(choices=Level.choices)
     qty = serializers.IntegerField(min_value=0)
-    pages = serializers.IntegerField(min_value=1)
+    pages = serializers.IntegerField(min_value=1, required=False, allow_null=True, default=None)  # no longer asked
 
 
 class OrderSerializer(serializers.Serializer):
@@ -125,7 +125,9 @@ class OrderSerializer(serializers.Serializer):
 class SeriesSerializer(serializers.ModelSerializer):
     class Meta:
         model = ExamSeries
-        fields = ["id", "kind", "term", "year", "lower_price", "upper_price", "exam_date", "note"]
+        fields = ["id", "kind", "name", "term", "year", "lower_price", "upper_price", "exam_date", "note"]
+        # Prices come from Settings when the order doesn't give them.
+        extra_kwargs = {"lower_price": {"required": False}, "upper_price": {"required": False}}
 
     def validate_year(self, year):
         if not 2000 <= year <= 2100:
@@ -134,11 +136,28 @@ class SeriesSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         kind, term, year = (data.get(k, getattr(self.instance, k, None)) for k in ("kind", "term", "year"))
-        dupes = ExamSeries.objects.filter(kind=kind, term=term, year=year)
+        name = " ".join(str(data.get("name", getattr(self.instance, "name", "")) or "").split())
+        if kind == ExamSeries.Kind.OTHER:
+            if len(name) < 2:
+                raise serializers.ValidationError({"name": "Give the exam a name, e.g. Mock 1 or Weekly test 3."})
+            data["name"] = name
+            dupes = ExamSeries.objects.filter(kind=kind, term=term, year=year, name__iexact=name)
+        else:
+            data["name"] = ""
+            dupes = ExamSeries.objects.filter(kind=kind, term=term, year=year)
         if self.instance:
             dupes = dupes.exclude(pk=self.instance.pk)
         if dupes.exists():
-            raise serializers.ValidationError(f"{kind} Term {term} {year} already exists. Add an extra order to it instead.")
+            label = f"{name} Term {term} {year}" if kind == ExamSeries.Kind.OTHER else f"{kind} Term {term} {year}"
+            raise serializers.ValidationError(f"{label} already exists. Add an extra order to it instead.")
+        if self.instance is None:
+            from .branch_settings import term_prices
+            lower, upper = term_prices(kind)
+            data.setdefault("lower_price", lower)
+            data.setdefault("upper_price", upper)
+            if data["lower_price"] is None or data["upper_price"] is None:
+                what = "other exam" if kind == ExamSeries.Kind.OTHER else kind
+                raise serializers.ValidationError(f"Set the {what} prices per copy in Settings first.")
         return data
 
 
@@ -149,7 +168,7 @@ def place_order(series, order, user):
     for x in sorted(order["lines"], key=lambda x: LEVELS.index(x["level"])):
         name = f"{series.title} · {LABEL[x['level']]}" + (f" (order {n})" if n > 1 else "")
         made.append(Exam.objects.create(
-            series=series, level=x["level"], order_no=n, name=name, ordered_qty=x["qty"], pages=x["pages"],
+            series=series, level=x["level"], order_no=n, name=name, ordered_qty=x["qty"], pages=x.get("pages"),
             price=series.price_for(x["level"]), sides=order["sides"], numbered=order["numbered"],
             exam_date=series.exam_date, note=order.get("note", ""), created_by=user))
     copies = sum(e.ordered_qty for e in made)
@@ -241,7 +260,7 @@ class Book:
         self.wb, self.first = Workbook(), True
         self.head_font, self.head_fill, self.bold = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="2153E0"), Font(bold=True)
 
-    NO_SUM = ("Price (UGX)", "Order", "Pages per copy", "Meter before", "Meter after", "Price B–P.3", "Price P.4–P.7", "Price", "Orders")
+    NO_SUM = ("Price (UGX)", "Order", "Pages per copy", "Pages per copy (from the meter)", "Meter before", "Meter after", "Price B–P.3", "Price P.4–P.7", "Price", "Orders")
 
     def sheet(self, title, headers, rows, total=False, note=None, no_sum=NO_SUM):
         from openpyxl.utils import get_column_letter
@@ -291,22 +310,25 @@ def series_workbook(f):
     rows = []
     for o in f.orders():
         for e in o["exams"]:
-            rows.append([o["order_no"], timezone.localtime(o["created_at"]).strftime("%d %b %Y"), o["by"], e["label"], e["pages"],
+            rows.append([o["order_no"], timezone.localtime(o["created_at"]).strftime("%d %b %Y"), o["by"], e["label"],
                          e["ordered"], e["printed"], e["pages_printed"], e["sheets"], e["spoilt"], e["counted"], e["status"]])
-    b.sheet("By order", ["Order", "Date", "Ordered by", "Class", "Pages per copy", "Copies ordered", "Copies printed",
+    b.sheet("By order", ["Order", "Date", "Ordered by", "Class", "Copies ordered", "Copies printed",
                          "Pages printed (meter)", "Sheets of paper", "Spoilt sheets", "Counted by store", "Status"], rows, total=True)
     exams = {e.id: e for e in f.exams}
     jobs = []
     for p in sorted((p for p in L.prints if p.exam_id in exams), key=lambda p: p.started_at):
         e = exams[p.exam_id]
-        expected = e.pages * (p.qty or 0) + p.spoilt * e.sides if p.done_at else None
+        m = meter_check(e, p)
+        expected = m["expected"]
         jobs.append([timezone.localtime(p.started_at).strftime("%d %b %Y %H:%M"),
                      timezone.localtime(p.done_at).strftime("%d %b %Y %H:%M") if p.done_at else "Not finished",
                      LABEL.get(e.level, e.name), e.order_no, p.machine, L.name(p.created_by_id), p.meter_before, p.meter_after or "",
                      p.meter_pages or 0, expected if expected is not None else "", (p.meter_pages - expected) if expected is not None else "",
-                     p.qty or 0, p.spoilt, round((p.meter_pages or 0) / (e.sides or 1))])
+                     p.qty or 0, p.spoilt, round((p.meter_pages or 0) / (e.sides or 1)), m["per_copy"] or "", m["problem"] or ("OK" if p.done_at else "")])
     b.sheet("Printing jobs", ["Started", "Finished", "Class", "Order", "Copier", "Printer", "Meter before", "Meter after",
-                              "Pages printed", "Pages expected", "Extra pages", "Copies printed", "Spoilt sheets", "Sheets of paper"], jobs, total=True)
+                              "Pages printed", "Pages expected", "Extra pages", "Copies printed", "Spoilt sheets", "Sheets of paper",
+                              "Pages per copy (from the meter)", "Check"], jobs, total=True,
+            no_sum=Book.NO_SUM + ("Pages per copy (from the meter)",))
     b.sheet("Store", ["Class", "Order", "Counted by store", "Issued to sales", "Returned", "Sold", "In store now", "With sales people"],
             [[LABEL.get(e.level, e.name), e.order_no] + [f.figs[e.id][k] for k in ("counted", "issued", "returned", "sold", "in_store", "with_sales")]
              for e in f.exams], total=True)
@@ -415,7 +437,7 @@ def compare_workbook(all_figs):
     for f in all_figs:
         for c in f.by_class():
             by_kind[f"{f.s.kind} {f.s.year}"][c["level"]] += c["printed"]
-    b.sheet("BOT-MOT-EOT by year", head, [[k] + [v.get(x, 0) for x in LEVELS] + [sum(v.values())] for k, v in sorted(by_kind.items())],
+    b.sheet("By kind and year", head, [[k] + [v.get(x, 0) for x in LEVELS] + [sum(v.values())] for k, v in sorted(by_kind.items())],
             total=True, note="Copies printed for each kind of exam in each year, by class")
     return b.wb
 

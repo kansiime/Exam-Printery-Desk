@@ -103,8 +103,10 @@ class ExamSeries(Cancellable):
         BOT = "BOT", "Beginning of Term"
         MOT = "MOT", "Mid of Term"
         EOT = "EOT", "End of Term"
+        OTHER = "OTH", "Other exam"  # mocks, weekly tests, revision papers during the term, often for P.6 and P.7
 
     kind = models.CharField(max_length=3, choices=Kind.choices)
+    name = models.CharField(max_length=80, blank=True, help_text="For other exams: its name, e.g. Mock 1, Weekly test 3")
     term = models.PositiveSmallIntegerField(choices=[(1, "Term 1"), (2, "Term 2"), (3, "Term 3")])
     year = models.PositiveSmallIntegerField()
     lower_price = models.PositiveIntegerField(help_text="Price per copy for Baby class to P.3 (UGX)")
@@ -123,6 +125,8 @@ class ExamSeries(Cancellable):
 
     @property
     def title(self):
+        if self.kind == self.Kind.OTHER:
+            return f"{self.name or 'Other exam'} Term {self.term} {self.year}"
         return f"{self.kind} Term {self.term} {self.year}"
 
     def price_for(self, level):
@@ -153,7 +157,8 @@ class Exam(Cancellable):
     name = models.CharField(max_length=200)
     ordered_qty = models.PositiveIntegerField()
     price = models.PositiveIntegerField(help_text="Selling price per copy in UGX")
-    pages = models.PositiveIntegerField(help_text="Printed pages per copy")
+    pages = models.PositiveIntegerField(null=True, blank=True,
+                                        help_text="Printed pages per copy. No longer asked: the meter check works it out (see meter_check)")
     sides = models.PositiveSmallIntegerField(default=1, choices=[(1, "One side"), (2, "Both sides")])
     numbered = models.BooleanField(default=True, help_text="Copies carry serial numbers")
     note = models.CharField(max_length=300, blank=True)
@@ -630,3 +635,23 @@ class CopyRequest(Base):
 
     class Meta(Base.Meta):
         ordering = ["-created_at"]
+
+
+class BranchSettings(models.Model):
+    """A branch's settings, set on the Settings screen by its manager or the super admin.
+    Prices per copy live here, so an order only says how many copies to print."""
+
+    branch = models.OneToOneField("accounts.Branch", on_delete=models.CASCADE, null=True, blank=True, related_name="settings")
+    bot_lower = models.PositiveIntegerField(null=True, blank=True, help_text="BOT, Baby class to P.3 (UGX per copy)")
+    bot_upper = models.PositiveIntegerField(null=True, blank=True, help_text="BOT, P.4 to P.7")
+    mot_lower = models.PositiveIntegerField(null=True, blank=True)
+    mot_upper = models.PositiveIntegerField(null=True, blank=True)
+    eot_lower = models.PositiveIntegerField(null=True, blank=True)
+    eot_upper = models.PositiveIntegerField(null=True, blank=True)
+    oth_lower = models.PositiveIntegerField(null=True, blank=True, help_text="Other exams by class (mocks, tests), Baby class to P.3")
+    oth_upper = models.PositiveIntegerField(null=True, blank=True, help_text="Other exams by class, P.4 to P.7")
+    other_price = models.PositiveIntegerField(null=True, blank=True, help_text="Any exam not for a class (e.g. secondary mocks)")
+    copiers = models.JSONField(default=list, blank=True, help_text="Names of the branch's copiers; printers pick one")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(USER, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    history = HistoricalRecords()

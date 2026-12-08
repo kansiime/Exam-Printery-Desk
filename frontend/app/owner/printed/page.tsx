@@ -10,7 +10,7 @@ type Fig = { jobs: number; copies: number; pages: number; sheets: number; spoilt
 type Report = {
   year: number; term: number; title: string; starts: string; ends: string; dates_set: boolean;
   totals: { term_exams: Fig; other_orders: Fig; other_jobs: Fig; all: Fig };
-  by_class: { level: string; label: string; ordered: number; BOT: number; MOT: number; EOT: number; copies: number; pages: number; sheets: number }[];
+  by_class: { level: string; label: string; ordered: number; BOT: number; MOT: number; EOT: number; OTH: number; copies: number; pages: number; sheets: number }[];
   by_exam: (Fig & { id: number; title: string; kind: string; orders: number; ordered: number })[];
   other_orders: (Fig & { exam: number; name: string; ordered: number; pages_per_copy: number; last: string })[];
   other_jobs: { date: string; what: string; machine: string; by: string; pages: number }[];
@@ -30,7 +30,7 @@ function Printed() {
   const d = r.data;
   const q = d ? `year=${d.year}&term=${d.term}` : "";
   const t = d?.totals;
-  const kinds = d ? (["BOT", "MOT", "EOT"] as const).filter((k) => d.by_class.some((c) => c[k] > 0)) : [];
+  const kinds = d ? (["BOT", "MOT", "EOT", "OTH"] as const).filter((k) => d.by_class.some((c) => c[k] > 0)) : [];
   return (
     <>
       <ErrorNote error={r.error} />
@@ -68,7 +68,7 @@ function Printed() {
           <h3>Term exams, class by class</h3>
           <DataTable rows={d.by_class} rowKey={(c) => c.level || "other"} empty="No term exams printed in this term yet."
             columns={[{ label: "Class", cell: (c) => <b>{c.label}</b> }, { label: "Ordered", cell: (c) => fmt(c.ordered) },
-              ...kinds.map((k) => ({ label: `${k} printed`, cell: (c: Report["by_class"][number]) => fmt(c[k]) })),
+              ...kinds.map((k) => ({ label: `${k === "OTH" ? "Other exams" : k} printed`, cell: (c: Report["by_class"][number]) => fmt(c[k]) })),
               { label: "Total printed", cell: (c) => <b>{fmt(c.copies)}</b> }, { label: "Pages", cell: (c) => fmt(c.pages) }, { label: "Sheets", cell: (c) => fmt(c.sheets) }]} />
         </section>
 

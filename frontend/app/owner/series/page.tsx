@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { DataTable, Disclosure, EmptyCard, ErrorNote, PageHead, Pill, useAction, useToast } from "@/components/ui";
@@ -11,7 +12,8 @@ const CLASSES: [string, string][] = [
   ["P3", "P.3"], ["P4", "P.4"], ["P5", "P.5"], ["P6", "P.6"], ["P7", "P.7"],
 ];
 const LOWER = new Set(["B", "M", "T", "P1", "P2", "P3"]);
-const KINDS: [string, string][] = [["BOT", "Beginning of Term (BOT)"], ["MOT", "Mid of Term (MOT)"], ["EOT", "End of Term (EOT)"]];
+const KINDS: [string, string][] = [["BOT", "Beginning of Term (BOT)"], ["MOT", "Mid of Term (MOT)"], ["EOT", "End of Term (EOT)"],
+  ["OTH", "Other exam (mock, test…)"]];
 
 type Figures = { ordered: number; printed: number; pages_printed: number; sheets: number; spoilt: number; counted: number; issued: number;
   returned: number; sold: number; in_store: number; with_sales: number; value: number; collected: number; debt: number };
@@ -29,7 +31,7 @@ type Check = { state: "open" | "closing" | "closed"; title: string; ready: boole
   debts: { school: string; class: string; owes: number; due: string | null; sold_by: string }[] };
 type Detail = Series & { orders: { order_no: number; created_at: string; by: string; totals: Figures;
   exams: (Figures & { id: number; level: string; label: string; pages: number; price: number; status: string })[] }[] };
-type Line = { level: string; qty: number; pages: number };
+type Line = { level: string; qty: number };
 
 export default function SeriesPage() {
   return <Shell allow={["owner"]}>{() => <TermExams />}</Shell>;
@@ -44,9 +46,9 @@ function TermExams() {
   return (
     <>
       <ErrorNote error={list.error} />
-      <PageHead title="Term exams" sub="Beginning, Mid and End of Term exams. One order prints every class, Baby class to P.7. Baby class to P.3 have one price, P.4 to P.7 another. Any extra copies during the term are an extra order. Each class then goes through printing, store and sales like any print order." />
+      <PageHead title="Term exams" sub="Beginning, Mid and End of Term exams, and other exams that come in during the term (mocks, tests, often for P.6 and P.7). One order prints the classes you enter. Baby class to P.3 have one price, P.4 to P.7 another. Any extra copies during the term are an extra order. Each class then goes through printing, store and sales like any print order." />
 
-      <Disclosure title="New term exam" sub="BOT, MOT or EOT: copies for each class" icon="plus" primary defaultOpen={!rows.length}>
+      <Disclosure title="New term exam" sub="BOT, MOT, EOT or another exam (e.g. P.7 mock): copies for each class" icon="plus" primary defaultOpen={!rows.length}>
         <NewSeries onDone={list.reload} />
       </Disclosure>
 
@@ -70,10 +72,10 @@ function TermExams() {
   );
 }
 
-/** Copies and pages for each class. Quick fill puts the same number of copies in every class. */
+/** Copies for each class. Quick fill puts the same number of copies in every class. */
 function ClassGrid({ lines, setLines, prices }: { lines: Line[]; setLines: (l: Line[]) => void; prices?: [number, number] }) {
   const [fill, setFill] = useState("");
-  const set = (i: number, k: "qty" | "pages", v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: Number(v) || 0 } : l)));
+  const set = (i: number, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, qty: Number(v) || 0 } : l)));
   const total = lines.reduce((s, l) => s + l.qty, 0);
   const value = prices ? lines.reduce((s, l) => s + l.qty * (LOWER.has(l.level) ? prices[0] : prices[1]), 0) : 0;
   return (
@@ -83,52 +85,59 @@ function ClassGrid({ lines, setLines, prices }: { lines: Line[]; setLines: (l: L
         <button type="button" className="ghost" onClick={() => setLines(lines.map((l) => ({ ...l, qty: Number(fill) || 0 })))}>Fill all classes</button>
       </div>
       <table>
-        <thead><tr><th>Class</th><th>Copies</th><th>Pages per copy</th></tr></thead>
+        <thead><tr><th>Class</th><th>Copies</th></tr></thead>
         <tbody>
           {lines.map((l, i) => (
             <tr key={l.level} className={LOWER.has(l.level) ? "" : "upper"}>
               <td><b>{CLASSES.find((c) => c[0] === l.level)?.[1]}</b></td>
-              <td><input aria-label="Copies" type="number" min={0} inputMode="numeric" value={l.qty || ""} placeholder="0" onChange={(e) => set(i, "qty", e.target.value)} /></td>
-              <td><input aria-label="Pages per copy" type="number" min={1} inputMode="numeric" value={l.pages || ""} onChange={(e) => set(i, "pages", e.target.value)} /></td>
+              <td><input aria-label="Copies" type="number" min={0} inputMode="numeric" value={l.qty || ""} placeholder="0" onChange={(e) => set(i, e.target.value)} /></td>
             </tr>
           ))}
         </tbody>
-        <tfoot><tr><td>Total</td><td colSpan={2}><b>{fmt(total)}</b> copies{prices ? <> · worth {ugx(value)}</> : null} · {fmt(lines.reduce((s, l) => s + l.qty * l.pages, 0))} pages to print</td></tr></tfoot>
+        <tfoot><tr><td>Total</td><td><b>{fmt(total)}</b> copies{prices ? <> · worth {ugx(value)}</> : null}</td></tr></tfoot>
       </table>
     </div>
   );
 }
 
-const blankLines = (pages = 4): Line[] => CLASSES.map(([level]) => ({ level, qty: 0, pages }));
+const blankLines = (): Line[] => CLASSES.map(([level]) => ({ level, qty: 0 }));
 
 function NewSeries({ onDone }: { onDone: () => void }) {
   const { busy, run } = useAction();
   const [lines, setLines] = useState<Line[]>(blankLines());
-  const [prices, setPrices] = useState<[number, number]>([0, 0]);
+  const [kind, setKind] = useState("BOT");
+  const settings = useData<{ [k: string]: number | null }[]>("settings");
+  const st = settings.data?.length === 1 ? settings.data[0] : null;
+  const k = kind.toLowerCase();
+  const lower = st?.[`${k}_lower`] ?? null, upper = st?.[`${k}_upper`] ?? null;
+  const prices: [number, number] | undefined = lower != null && upper != null ? [lower, upper] : undefined;
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("series", { body: {
-        kind: f.get("kind"), term: Number(f.get("term")), year: Number(f.get("year")), lower_price: prices[0], upper_price: prices[1],
+        kind: f.get("kind"), name: f.get("name") || "", term: Number(f.get("term")), year: Number(f.get("year")), 
         exam_date: f.get("exam_date") || null, note: f.get("note"), sides: Number(f.get("sides")), numbered: f.get("numbered") === "1",
         lines: lines.filter((l) => l.qty > 0),
       } }), "Term exam ordered. The printers have been told.");
-      if (ok) { form.reset(); setLines(blankLines()); setPrices([0, 0]); onDone(); }
+      if (ok) { form.reset(); setLines(blankLines()); setKind("BOT"); onDone(); }
     }}>
       <div className="grid3">
-        <label>Exam<select name="kind" defaultValue="BOT">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label>Exam<select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        {kind === "OTH" && <label>Name of the exam<input name="name" required minLength={2} maxLength={80} placeholder="e.g. Mock 1, Weekly test 3" /></label>}
         <label>Term<select name="term" defaultValue="1"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option></select></label>
         <label>Year<input name="year" type="number" min={2000} max={2100} inputMode="numeric" required defaultValue={new Date().getFullYear()} /></label>
-        <label>Price per copy, Baby class to P.3 (UGX)<input type="number" min={0} inputMode="numeric" required value={prices[0] || ""} onChange={(e) => setPrices([Number(e.target.value), prices[1]])} placeholder="e.g. 1000" /></label>
-        <label>Price per copy, P.4 to P.7 (UGX)<input type="number" min={0} inputMode="numeric" required value={prices[1] || ""} onChange={(e) => setPrices([prices[0], Number(e.target.value)])} placeholder="e.g. 1500" /></label>
         <label>Exam date (optional)<input name="exam_date" type="date" /></label>
         <label>Printed on<select name="sides" defaultValue="1"><option value="1">One side</option><option value="2">Both sides</option></select></label>
         <label>Serial numbers on copies<select name="numbered" defaultValue="1"><option value="1">Yes</option><option value="0">No</option></select></label>
         <label>Note for the printers (optional)<input name="note" maxLength={300} /></label>
       </div>
+      {settings.data && (prices
+        ? <p className="mini" style={{ margin: 0 }}>Prices from <Link href="/owner/settings">Settings</Link>: Baby class to P.3 {ugx(prices[0])}, P.4 to P.7 {ugx(prices[1])} per copy.</p>
+        : st ? <div className="banner info">Set the {kind === "OTH" ? "other exam" : kind} prices per copy in <Link href="/owner/settings">Settings</Link> before ordering.</div>
+        : <div className="banner info">Choose a branch at the top of the screen to order.</div>)}
       <ClassGrid lines={lines} setLines={setLines} prices={prices} />
-      <div><button disabled={busy}>Order the term exam</button></div>
+      <div><button disabled={busy || !prices}>Order the term exam</button></div>
     </form>
   );
 }
@@ -183,11 +192,8 @@ function SeriesCard({ s, onSaved }: { s: Series; onSaved: () => void }) {
 
 function ExtraOrder({ s, onDone }: { s: Series; onDone: () => void }) {
   const { busy, run } = useAction();
-  // Start from the pages per copy each class had in this exam.
-  const [lines, setLines] = useState<Line[]>(() => blankLines().map((l) => ({ ...l, pages: s.classes.find((c) => c.level === l.level) ? 0 : l.pages })));
-  const detail = useData<Detail>(`series/${s.id}`);
-  const pagesOf = (level: string) => detail.data?.orders.flatMap((o) => o.exams).find((e) => e.level === level)?.pages;
-  const ready = lines.map((l) => ({ ...l, pages: l.pages || pagesOf(l.level) || 4 }));
+  const [lines, setLines] = useState<Line[]>(blankLines);
+  const ready = lines;
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
@@ -238,7 +244,6 @@ function Orders({ id }: { id: number }) {
           <DataTable rows={o.exams} rowKey={(e) => e.id} empty=""
             columns={[
               { label: "Class", cell: (e) => <b>{e.label}</b> },
-              { label: "Pages", cell: (e) => e.pages },
               { label: "Ordered", cell: (e) => fmt(e.ordered) },
               { label: "Printed", cell: (e) => fmt(e.printed) },
               { label: "Pages printed", cell: (e) => fmt(e.pages_printed) },

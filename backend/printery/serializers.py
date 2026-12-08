@@ -128,6 +128,35 @@ class ExamSerializer(serializers.ModelSerializer):
                   "series", "level", "order_no"]
         # Term exam classes are made through /api/series/, so their price follows the round's price bands.
         read_only_fields = ["closed_at", "series", "level", "order_no"]
+        extra_kwargs = {"price": {"required": False}}  # from Settings ("other exams") when not given
+
+    def validate(self, data):
+        if self.instance is None and not data.get("price"):
+            from .branch_settings import other_price
+            price = other_price()
+            if not price:
+                raise serializers.ValidationError({"price": "Set the price per copy for other exams in Settings first."})
+            data["price"] = price
+        return data
+
+
+def check_copier(data):
+    """The copier must be one of the branch's (from Settings) and not be running another job:
+    a copier runs one job at a time, or the meter readings of two jobs overlap."""
+    from . import branch_settings as BS
+    exam = data.get("exam")
+    branch_id = getattr(exam, "branch_id", None)
+    listed = BS.copiers(branch_id)
+    name = BS.copier_name(data.get("machine"), branch_id) if data.get("machine") else (listed[0] if len(listed) == 1 else None)
+    if not name:
+        raise serializers.ValidationError({"machine": "Pick a copier from the list. The manager adds copiers in Settings."})
+    data["machine"] = name
+    run = PrintRun.objects.filter(machine__iexact=name, done_at__isnull=True).select_related("exam", "created_by").first()
+    if run:
+        who = run.created_by.display_name if run.created_by else "Someone"
+        raise serializers.ValidationError({"machine": f"{name} is busy: {who} is printing {run.exam.name}. "
+                                                      f"Use another copier, or wait until they post the count."})
+    return data
 
 
 class PrintStartSerializer(serializers.ModelSerializer):
@@ -142,7 +171,7 @@ class PrintStartSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("This exam has already been started. Cancel the old run first.")
         if not data.get("photo_before"):
             raise serializers.ValidationError({"photo_before": "Take a photo of the meter before printing."})
-        return data
+        return check_copier(data)
 
 
 class PrintFinishSerializer(serializers.ModelSerializer):
@@ -180,7 +209,7 @@ class OtherPrintSerializer(serializers.ModelSerializer):
     def validate(self, data):
         if data["meter_after"] < data["meter_before"]:
             raise serializers.ValidationError({"meter_after": "The reading after can't be lower than before."})
-        return data
+        return check_copier(data)
 
 
 class ReceiptSerializer(serializers.ModelSerializer):

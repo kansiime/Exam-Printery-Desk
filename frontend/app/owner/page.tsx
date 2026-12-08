@@ -141,27 +141,31 @@ function OverviewScreen({ me }: { me: Me }) {
 
 function NewOrder({ onDone }: { onDone: () => void }) {
   const { busy, run } = useAction();
+  const settings = useData<{ other_price: number | null }[]>("settings");
+  const price = settings.data?.length === 1 ? settings.data[0].other_price : null;
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("exams", { body: {
-        name: f.get("name"), ordered_qty: Number(f.get("qty")), price: Number(f.get("price")), pages: Number(f.get("pages")),
+        name: f.get("name"), ordered_qty: Number(f.get("qty")),
         sides: Number(f.get("sides")), numbered: f.get("numbered") === "1", note: f.get("note") || "", exam_date: f.get("exam_date") || null,
       } }), "Print order sent to the printer");
       if (ok) { form.reset(); onDone(); }
     }}>
       <label>Exam<input name="name" required placeholder="e.g. S.4 Mock Term 3 – Mathematics" /></label>
+      {settings.data && (price
+        ? <p className="mini" style={{ margin: 0 }}>Price per copy from <Link href="/owner/settings">Settings</Link>: {fmt(price)} UGX.</p>
+        : settings.data.length > 1 ? <div className="banner info">Choose a branch at the top of the screen to order.</div>
+        : <div className="banner info">Set the price for other exams in <Link href="/owner/settings">Settings</Link> before ordering.</div>)}
       <div className="grid3">
         <label>Copies to print<input name="qty" type="number" min={1} inputMode="numeric" required placeholder="100" /></label>
-        <label>Price per copy (UGX)<input name="price" type="number" min={0} inputMode="numeric" required placeholder="2000" /></label>
-        <label>Pages per copy<input name="pages" type="number" min={1} inputMode="numeric" required placeholder="8" /></label>
         <label>Printing<select name="sides"><option value="1">One side</option><option value="2">Both sides</option></select></label>
         <label>Numbered copies<select name="numbered"><option value="1">Yes, numbered</option><option value="0">No</option></select></label>
         <label>Exam date<input name="exam_date" type="date" /></label>
       </div>
       <label>Note for the printer (optional)<input name="note" placeholder="e.g. A4, staple top left" /></label>
-      <div><button disabled={busy}><T>Send to printer</T></button></div>
+      <div><button disabled={busy || !price}><T>Send to printer</T></button></div>
     </form>
   );
 }

@@ -193,7 +193,7 @@ class ExamViewSet(CreateListViewSet, mixins.UpdateModelMixin):
 
     def perform_create(self, serializer):
         e = serializer.save(created_by=self.request.user)
-        N.tell_roles([PRINTER], f"New print order: {e.name}", f"Print {e.ordered_qty:,} copies ({e.pages} pages each). {e.note}".strip(),
+        N.tell_roles([PRINTER], f"New print order: {e.name}", f"Print {e.ordered_qty:,} copies. {e.note}".strip(),
                      "/print", Notification.Level.ACTION)
 
 
@@ -220,12 +220,12 @@ class PrintViewSet(CreateListViewSet):
         ser.is_valid(raise_exception=True)
         ser.save(done_at=timezone.now())
         e = run.exam
-        expected = e.pages * run.qty + run.spoilt * e.sides
-        extra = run.meter_pages - expected
+        from .services import meter_check
+        m = meter_check(e, run)
         N.tell_roles([OWNER], f"{request.user.display_name} printed {run.qty:,} copies of {e.name}",
-                     f"Meter {run.meter_before:,} → {run.meter_after:,} = {run.meter_pages:,} pages. Expected {expected:,} "
-                     f"({run.qty:,} × {e.pages} + {run.spoilt} spoilt). " + (f"{extra:,} pages too many!" if extra > max(e.pages, 1) else "Meter matches."),
-                     "/owner/fraud", Notification.Level.URGENT if extra > max(e.pages, 1) else Notification.Level.INFO,
+                     f"Meter {run.meter_before:,} → {run.meter_after:,} = {run.meter_pages:,} pages, "
+                     f"{m['per_copy']} pages per copy with {run.spoilt} spoilt. " + (m["problem"][:1].upper() + m["problem"][1:] if m["problem"] else "Meter matches."),
+                     "/owner/fraud", Notification.Level.URGENT if m["level"] == "bad" else Notification.Level.INFO,
                      photos=[N.photo_url(run.photo_before), N.photo_url(run.photo_after)], exclude=request.user)
         N.tell_roles([STORE], f"{e.name} is printed", "Fold and count the copies, then confirm the count.", "/store", Notification.Level.ACTION)
         N.check_findings()
