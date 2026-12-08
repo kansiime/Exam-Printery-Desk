@@ -87,3 +87,49 @@ def test_sales_person_gets_a_pdf_of_what_they_sold(api, team):
     assert api["owner"].get(f"/api/sales-report/?period=all&sales={team['sales'].id}").content[:4] == b"%PDF"
     assert api["owner"].get("/api/sales-report/").status_code == 400
     assert api["store"].get("/api/sales-report/").status_code == 403
+
+
+def test_store_keeper_gets_a_pdf_of_their_work(api, team):
+    from openpyxl import load_workbook
+
+    from printery.store_report import store_report
+    exam = full_flow(api, team, printed=98, counted=98)  # Sam counted 98 and issued 40, which Musa accepted
+    issue = post(api["store"], "/api/issues/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 10, "serials": "41-50"})
+    api["sales"].post(f"/api/issues/{issue['id']}/accept/", {"counted": 9}, format="json")  # doesn't match
+    post(api["store"], "/api/returns/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 5, "serials": "36-40"})
+    post(api["store"], "/api/cash/", {"sales": team["sales"].id, "amount": 20000})
+    post(api["store"], "/api/handovers/", {"amount": 15000})
+
+    r = store_report(team["store"], None, None)
+    s = r["summary"]
+    assert (s["counted"], s["issued"], s["accepted"], s["waiting"], s["not_matching"], s["returned"]) == (98, 50, 40, 10, 1, 5)
+    assert (s["cash_received"], s["cash_handed"], s["cash_unconfirmed"], s["cash_held_now"]) == (20000, 15000, 15000, 5000)
+    assert r["by_person"][0]["name"] == "Musa" and r["issues"][-1]["status"].startswith("Their count: 9")
+
+    res = api["store"].get("/api/store-report/?period=all")
+    assert res.status_code == 200 and res.content[:4] == b"%PDF" and "store-report-Sam-all-time.pdf" in res["Content-Disposition"]
+    wb = load_workbook(io.BytesIO(api["store"].get("/api/store-report/?period=all&file=xlsx").content))
+    # The store keeper never sees how many were printed or ordered.
+    text = " ".join(str(c.value) for ws in wb.worksheets for row in ws.iter_rows() for c in row if c.value is not None)
+    assert "rinted" not in text.replace("from the printers", "") and "rdered" not in text
+    assert api["owner"].get(f"/api/store-report/?period=all&store={team['store'].id}").content[:4] == b"%PDF"
+    assert api["owner"].get("/api/store-report/").status_code == 400
+    assert api["sales"].get("/api/store-report/").status_code == 403
+
+
+def test_store_report_keeps_the_final_count_blind(api, team):
+    from printery.store_report import store_report
+    sid = post(api["owner"], "/api/series/", {"kind": "BOT", "term": 1, "year": 2027, "lower_price": 1000, "upper_price": 1500,
+                                             "numbered": False, "lines": [{"level": "P7", "qty": 50, "pages": 4}]})["id"]
+    from printery.models import Exam
+    from printery.tests.test_flow import photo
+    p7 = Exam.objects.get(series_id=sid)
+    run = post(api["printer"], "/api/prints/", {"exam": p7.id, "meter_before": 10, "photo_before": photo()}, fmt="multipart")
+    post(api["printer"], f"/api/prints/{run['id']}/finish/", {"qty": 50, "spoilt": 0, "meter_after": 210, "photo_after": photo()}, fmt="multipart")
+    post(api["store"], "/api/receipts/", {"exam": p7.id, "qty": 50})
+    post(api["store"], "/api/issues/", {"exam": p7.id, "sales": team["sales"].id, "qty": 20})
+    post(api["owner"], f"/api/series/{sid}/close/", {"action": "start"})
+    own = store_report(team["store"], None, None, blind=True)
+    assert own["summary"]["counted"] == 0 and own["left_out"] == ["BOT Term 1 2027"] and own["stock"][0]["in_store"] is None
+    boss = store_report(team["store"], None, None)
+    assert boss["summary"]["counted"] == 50 and boss["stock"][0]["in_store"] == 30

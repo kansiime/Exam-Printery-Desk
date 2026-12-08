@@ -17,6 +17,15 @@ function query(kind: string, from: string, to: string) {
 
 /** Download a sales person's report (what they received, sold, collected and handed in) as PDF or Excel. */
 export function SalesReportDownload({ salesId, name, compact }: { salesId?: number; name?: string; compact?: boolean }) {
+  return <PeriodReport endpoint="sales-report" who={salesId ? `sales=${salesId}` : ""} file={`sales-report${name ? "-" + name : ""}`} compact={compact} />;
+}
+
+/** Download a store keeper's report (counted, issued, returned, cash) as PDF or Excel. */
+export function StoreReportDownload({ storeId, name, compact }: { storeId?: number; name?: string; compact?: boolean }) {
+  return <PeriodReport endpoint="store-report" who={storeId ? `store=${storeId}` : ""} file={`store-report${name ? "-" + name : ""}`} compact={compact} />;
+}
+
+function PeriodReport({ endpoint, who, file: fileName, compact }: { endpoint: string; who: string; file: string; compact?: boolean }) {
   const toast = useToast();
   const [kind, setKind] = useState("term");
   const [from, setFrom] = useState("");
@@ -24,8 +33,8 @@ export function SalesReportDownload({ salesId, name, compact }: { salesId?: numb
   const [busy, setBusy] = useState(false);
   const get = async (file: "pdf" | "xlsx") => {
     setBusy(true);
-    const q = [query(kind, from, to), salesId ? `sales=${salesId}` : "", `file=${file}`].filter(Boolean).join("&");
-    await download(`sales-report/?${q}`, `sales-report${name ? "-" + name : ""}.${file}`).catch((e) => toast(e.message));
+    const q = [query(kind, from, to), who, `file=${file}`].filter(Boolean).join("&");
+    await download(`${endpoint}/?${q}`, `${fileName}.${file}`).catch((e) => toast(e.message));
     setBusy(false);
   };
   return (

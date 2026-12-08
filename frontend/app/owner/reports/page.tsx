@@ -40,6 +40,9 @@ function Reports() {
   const toast = useToast();
   const { busy, run } = useAction();
   const d = rep.data;
+  const users = useData<{ id: number; role: string; is_active: boolean; first_name: string; last_name: string; username: string }[]>("users");
+  const storeKeepers = (users.data ?? []).filter((u) => u.role === "store" && u.is_active)
+    .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
   const reload = () => { rep.reload(); expenses.reload(); };
 
   async function downloadExcel(asPdf = false) {
@@ -139,6 +142,14 @@ function Reports() {
           ]} />
         <p className="mini noprint" style={{ margin: 0 }}>Each sales person&apos;s PDF covers this page&apos;s period: what they received, sold to each school, collected, handed in and are still owed.</p>
       </section>
+
+      {storeKeepers.length > 0 && <section className="block noprint"><h2>Store keepers</h2>
+        <p className="sub" style={{ margin: 0 }}>Each store keeper&apos;s PDF for this page&apos;s period: copies counted, issued and taken back, whether sales people&apos;s counts matched, and cash received and handed over.</p>
+        <div className="row">{storeKeepers.map((u) => (
+          <button key={u.id} type="button" className="ghost"
+            onClick={() => download(`store-report/?${q || "period=all"}&store=${u.id}&file=pdf`, `store-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}: PDF</button>
+        ))}</div>
+      </section>}
 
       <div className="split">
         <section className="block"><h2>Top schools</h2>
