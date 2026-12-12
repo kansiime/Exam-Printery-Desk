@@ -7,6 +7,7 @@ import { ROLE_LABEL } from "@/lib/format";
 import { Me, chosenBranch, useGuard, useSession } from "@/lib/session";
 import { useT } from "@/lib/i18n";
 import { Bell } from "./Bell";
+import { Splash } from "./Splash";
 import { Guide, useFirstTimeGuide } from "./Guide";
 import { Icon, Logo } from "./icons";
 import { useAction } from "./ui";
@@ -80,7 +81,7 @@ export function Shell({ allow, exact, children }: { allow: Me["role"][]; exact?:
     return () => { window.removeEventListener("online", up); window.removeEventListener("offline", up); };
   }, []);
 
-  if (!me) return <div className="loading">Loading…</div>;
+  if (!me) return <Splash />;
   const tabs = TABS[me.role];
   const current = tabs.find((t) => t.href === path) ?? (path === "/account" ? { label: "My account" } : path === "/activity" ? ACTIVITY : undefined);
   const branch = chosenBranch(me);

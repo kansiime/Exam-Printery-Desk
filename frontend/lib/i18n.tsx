@@ -7,6 +7,11 @@ import { createContext, useContext, useEffect, useState } from "react";
 export type Lang = "en" | "lg" | "nyn";
 
 const LG: Record<string, string> = {
+  "Loading": "Kitegekebwa",
+  "Preparing your desk…": "Tutegeka emmeeza yo…",
+  "Waking up the server…": "Tuzuukusa seva…",
+  "Still waking up. This can take up to a minute on the first visit.": "Tukyazuukusa. Kiyinza okutwala eddakiika emu ku mulundi ogusooka.",
+  "Almost there…": "Kumpi kuwedde…",
   // menus and pages
   "Overview": "Ebiriwo",
   "Fraud checks": "Okukebera obubbi",
@@ -59,6 +64,11 @@ const LG: Record<string, string> = {
 };
 
 const NYN: Record<string, string> = {
+  "Loading": "Nikiteeraho",
+  "Preparing your desk…": "Nitutebeekanisa emeeza yaawe…",
+  "Waking up the server…": "Nitwimutsya seva…",
+  "Still waking up. This can take up to a minute on the first visit.": "Nitukyaimutsya. Nikibaasa kutwara edakiika emwe aha murundi gw'okubanza.",
+  "Almost there…": "Haihi kuhwa…",
   // menus and pages
   "Overview": "Okureeba byona",
   "Fraud checks": "Okushwijuma obwiibi",
