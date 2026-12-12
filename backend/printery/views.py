@@ -4,7 +4,7 @@ import re
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Max, Q
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import mixins, serializers, status, viewsets
@@ -174,7 +174,9 @@ class UserViewSet(viewsets.ModelViewSet):
     branch_free = True  # the super admin can add a manager while looking at all branches
 
     def get_queryset(self):
-        qs = User.objects.select_related("branch").order_by("branch__name", "role", "first_name")
+        live = Q(sessions__ended_at__isnull=True)
+        qs = User.objects.select_related("branch").annotate(last_active=Max("sessions__last_seen", filter=live),
+                                                            devices=Count("sessions", filter=live)).order_by("branch__name", "role", "first_name")
         me = self.request.user
         if not me.is_admin:
             return qs.filter(branch_id=me.branch_id).exclude(role=OWNER).exclude(is_superuser=True)

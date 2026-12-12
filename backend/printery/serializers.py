@@ -56,11 +56,13 @@ class UserSerializer(serializers.ModelSerializer):
     branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all(), allow_null=True, required=False)
     branch_name = serializers.CharField(source="branch.name", read_only=True, default="")
     last_sign_in = serializers.DateTimeField(source="last_login", read_only=True)
+    last_active = serializers.DateTimeField(read_only=True, default=None)  # latest activity on a signed-in device
+    devices = serializers.IntegerField(read_only=True, default=0)  # devices signed in now
 
     class Meta:
         model = User
         fields = ["id", "username", "first_name", "last_name", "name", "role", "phone", "email", "is_active", "password", "commission_percent",
-                  "locked_until", "branch", "branch_name", "last_sign_in"]
+                  "locked_until", "branch", "branch_name", "last_sign_in", "last_active", "devices"]
         read_only_fields = ["locked_until"]
 
     def validate(self, data):
