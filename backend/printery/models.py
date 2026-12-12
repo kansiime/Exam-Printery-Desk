@@ -657,3 +657,11 @@ class BranchSettings(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(USER, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     history = HistoricalRecords()
+
+
+class SmartFlag(models.Model):
+    """An unusual entry the owner looked at and marked as fine, so Smart checks stops showing it."""
+
+    key = models.CharField(max_length=80, unique=True)
+    dismissed_at = models.DateTimeField(auto_now_add=True)
+    dismissed_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")

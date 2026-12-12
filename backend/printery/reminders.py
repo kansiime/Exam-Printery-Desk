@@ -235,6 +235,14 @@ def branch_reminders(now=None):
             send(owners, f"{r.created_by.display_name if r.created_by else 'Someone'} is waiting: {r.qty:,} more copies of {class_name(r.exam)}",
                  f"Asked {hours(age)} hours ago" + (f" for {r.schools}" if r.schools else "") + ". Approve it or turn it down on Overview.",
                  "/owner#requests", ACTION, f"rem:copyreq:{r.id}")
+
+    # 10. Smart checks: new serious unusual entries, and anyone who became high risk (each once)
+    if owners:
+        from .smart import smart_alerts
+        try:
+            sent += smart_alerts(L, owners, tell, today)
+        except Exception:
+            log.exception("smart checks failed")
     return sent
 
 

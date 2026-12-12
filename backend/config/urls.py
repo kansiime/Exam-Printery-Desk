@@ -86,6 +86,8 @@ api = [
     path("counts/", v.stock_counts),
     path("summary/overview/", v.overview),
     path("summary/audit/", v.audit_view),
+    path("smart/", v.smart_view),
+    path("smart/dismiss/", v.SmartDismiss.as_view()),
     path("summary/store/", v.store_summary),
     path("summary/field/", v.field_summary),
     path("summary/debts/", v.debts),

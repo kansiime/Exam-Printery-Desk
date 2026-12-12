@@ -837,3 +837,28 @@ def notifications_read(request):
         qs = qs.filter(id__in=[i for i in ids if isinstance(i, int)])
     qs.update(read_at=timezone.now())
     return Response({"ok": True})
+
+
+# ---------- smart checks ----------
+@api_view(["GET"])
+@permission_classes([roles(OWNER)])
+def smart_view(request):
+    from .smart import smart_summary
+    return Response(smart_summary(Ledger()))
+
+
+from rest_framework.views import APIView  # noqa: E402
+
+
+class SmartDismiss(APIView):
+    """Mark an unusual entry as fine, so it stops showing."""
+    permission_classes = [roles(OWNER)]
+    branch_free = True
+
+    def post(self, request):
+        from .models import SmartFlag
+        key = str(request.data.get("key", ""))[:80]
+        if not key:
+            return Response({"key": "Which entry?"}, status=400)
+        SmartFlag.objects.get_or_create(key=key, defaults={"dismissed_by": request.user})
+        return Response({"ok": True})

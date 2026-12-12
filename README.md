@@ -219,6 +219,17 @@ Each reminder is sent once per stage and listed on the school's card ("Overdue r
 3. In the **backend** service → **Environment**, set `DJANGO_CSRF_TRUSTED_ORIGINS` to `https://app.edgarprintery.com` (comma-separate if you keep the onrender address too).
 4. Your team then opens `https://app.edgarprintery.com`. QR stickers made after the change carry the new address; print new stickers or keep the old address working.
 
+## Smart checks (no outside service)
+
+**Smart checks** (owner and managers) studies the business's own records; nothing is sent anywhere.
+
+- **Risk scores** (0–100) for each sales person, store keeper and printer, compared with their own past and the team: fewer returns than usual, more sales on debt than the team, cash kept for days, sales recorded away from the school or with no location, sales entered days late, school calls or SMS that don't match, counts that don't match, cancelled sales; for the store, short surprise or closing counts and cash kept; for the printer, meter mismatches and unusual spoilt sheets. Every point comes with its reason. 30+ is "Watch", 60+ is "High risk".
+- **Unusual entries**: a sale with more copies than the school has candidates or far above its usual order, sales far above the seller's usual, sales recorded far from the school, late or night-time entries, meter mismatches, spoilt sheets, issues and expenses far above normal. "Looks fine" hides one for good.
+- **Debt prediction**: the chance each school pays within 30 days, from how long it took to pay before, the debt's age, part payments, promises kept or broken and disputes, with a suggested next step.
+- Serious unusual entries and anyone who becomes high risk are sent to the owner as notifications (once each).
+
+A score is a reason to check, not proof. Scores get sharper after about 4 weeks of records.
+
 ## Sessions (like the AWS console)
 
 - Everyone is signed out after **60 minutes with no activity**, and after **12 hours** in any case, then signs in again. Change these on Render with `SESSION_IDLE_MINUTES` and `SESSION_MAX_HOURS` on the backend.
