@@ -67,3 +67,31 @@ def test_debt_prediction_drops_when_promise_broken(api, team):
     row = d["debts"][0]
     assert row["chance"] < first["chance"] and row["level"] == "bad" and row["action"] == "Owner to call or visit"
     assert "Broke 1 payment promise" in row["why"] and d["totals"]["doubtful"] == 60000
+
+
+def limits_of(api):
+    return {x["key"]: x for x in api["owner"].get("/api/settings/").data[0]["smart"]}
+
+
+def test_limits_can_be_changed_on_settings(api, team):
+    exam = full_flow(api, team)
+    assert sell(api, exam, date=(TODAY() - timedelta(days=4)).isoformat()).status_code == 201
+    late = lambda: [x for x in smart(api)["unusual"] if x["key"].startswith("visit-late-")]  # noqa: E731
+    assert late()  # 4 days late, the default flags 3 or more
+    lim = limits_of(api)
+    assert lim["late_days"]["value"] == 3 and lim["late_days"]["default"] == 3 and lim["far_km"]["max"] == 50
+    r = api["owner"].patch("/api/settings/", {"smart": {"late_days": 7}}, format="json")
+    assert r.status_code == 200, r.data
+    assert limits_of(api)["late_days"]["value"] == 7 and not late()
+    musa = next(x for x in smart(api)["risk"] if x["name"] == "Musa")
+    assert not any("days after the sale date" in x["text"] for x in musa["reasons"])
+    # Back to the default by leaving it empty
+    api["owner"].patch("/api/settings/", {"smart": {"late_days": ""}}, format="json")
+    assert limits_of(api)["late_days"]["value"] == 3 and late()
+
+
+def test_limits_are_checked(api, team):
+    bad = api["owner"].patch("/api/settings/", {"smart": {"far_km": 500, "watch_score": 70, "high_score": 60}}, format="json")
+    assert bad.status_code == 400 and "smart.far_km" in bad.data and "smart.watch_score" in bad.data
+    assert api["sales"].patch("/api/settings/", {"smart": {"far_km": 5}}, format="json").status_code == 403
+    assert limits_of(api)["far_km"]["value"] == 2

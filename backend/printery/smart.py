@@ -18,9 +18,64 @@ from .models import (DebtNote, Expense, Issue, LeftoverCount, Method, Notificati
                      Visit)
 from .services import meter_check, ugx
 
-WINDOW, BASELINE = 30, 120  # days looked at, and days of history they are compared with
-HIGH, WATCH = 60, 30
-FAR_KM = 2
+BASELINE = 120  # days of history recent work is compared with
+
+# The limits the owner can change on Settings (per branch): key -> (label, default, lowest, highest, step, group).
+LIMITS = {
+    "window_days": ("Days of records looked at", 30, 7, 90, 1, "general"),
+    "watch_score": ("Risk score marked Watch from", 30, 5, 95, 1, "general"),
+    "high_score": ("Risk score marked High risk from", 60, 10, 100, 1, "general"),
+    "candidates_times": ("Flag a sale with more copies than the school's candidates, times this", 1.5, 1, 10, 0.1, "sales"),
+    "school_times": ("Flag a sale this many times the school's usual order", 3, 1.5, 20, 0.5, "sales"),
+    "seller_times": ("Flag a sale this many times the seller's usual sale", 4, 1.5, 20, 0.5, "sales"),
+    "far_km": ("Flag a sale recorded farther than this from the school (km)", 2, 0.2, 50, 0.1, "sales"),
+    "late_days": ("Flag a sale entered this many days after it happened", 3, 1, 30, 1, "sales"),
+    "night_from": ("Night entries: from this hour", 22, 17, 23, 1, "sales"),
+    "night_to": ("Night entries: until this hour", 5, 0, 9, 1, "sales"),
+    "cash_days": ("Flag cash held for this many days", 3, 1, 30, 1, "cash"),
+    "issue_times": ("Flag copies issued this many times the usual", 3, 1.5, 20, 0.5, "store"),
+    "spoilt_times": ("Flag spoilt sheets this many times the usual", 3, 1.5, 20, 0.5, "store"),
+    "expense_times": ("Flag an expense this many times the usual for its kind", 3, 1.5, 20, 0.5, "store"),
+    "debt_likely": ("Debt marked Likely from (% chance)", 65, 10, 99, 1, "debts"),
+    "debt_unlikely": ("Debt marked Unlikely below (% chance)", 35, 1, 90, 1, "debts"),
+}
+DEFAULTS = {k: v[1] for k, v in LIMITS.items()}
+
+
+def clean_limits(data):
+    """Check limits sent from Settings: (clean dict, errors)."""
+    out, errors = {}, {}
+    for k, v in (data or {}).items():
+        if k not in LIMITS:
+            continue
+        label, _, lo, hi, step, _g = LIMITS[k]
+        if v in (None, ""):
+            continue  # back to the default
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            errors[k] = "Enter a number."
+            continue
+        if not lo <= v <= hi:
+            errors[k] = f"Enter a number from {lo:g} to {hi:g}."
+            continue
+        out[k] = int(v) if float(step).is_integer() else round(v, 2)
+    merged = {**DEFAULTS, **out}
+    if merged["watch_score"] >= merged["high_score"]:
+        errors["watch_score"] = "Watch must start below High risk."
+    if merged["debt_unlikely"] >= merged["debt_likely"]:
+        errors["debt_unlikely"] = "Unlikely must be below Likely."
+    return out, errors
+
+
+def limits():
+    """The limits of the branch in force, defaults filled in."""
+    from .branch_settings import current
+    return {**DEFAULTS, **(current().smart or {})}
+
+
+def km(x):
+    return f"{x:g}"
 
 
 def day(dt):
@@ -43,8 +98,8 @@ def cash_age(collections, handed, end):
     return 0, 0
 
 
-def sales_risk(L, u, end, team_debt_share):
-    start, base_start = end - timedelta(days=WINDOW), end - timedelta(days=BASELINE)
+def sales_risk(L, u, end, team_debt_share, lim):
+    start, base_start = end - timedelta(days=lim["window_days"]), end - timedelta(days=BASELINE)
     reasons = []
 
     def add(points, text):
@@ -66,7 +121,7 @@ def sales_risk(L, u, end, team_debt_share):
         rate, base = back / taken, b_back / b_taken
         if rate < base * 0.4:
             add(min(30, round(30 * (1 - rate / base))),
-                f"Returned {n(back)} unsold copies out of {n(taken)} taken in 30 days. Usually about {n(round(base * taken))} come back "
+                f"Returned {n(back)} unsold copies out of {n(taken)} taken in {lim['window_days']} days. Usually about {n(round(base * taken))} come back "
                 f"(a sudden drop can mean copies sold but not recorded)")
 
     # 2. More sales on debt than the rest of the team.
@@ -75,29 +130,29 @@ def sales_risk(L, u, end, team_debt_share):
         share = on_debt / len(recent)
         if share >= 0.4 and share > team_debt_share * 1.5:
             add(min(22, round((share - team_debt_share) * 50)),
-                f"{on_debt} of {len(recent)} sales in 30 days were on debt. Team average is {round(team_debt_share * len(recent))} of {len(recent)}")
+                f"{on_debt} of {len(recent)} sales in {lim['window_days']} days were on debt. Team average is {round(team_debt_share * len(recent))} of {len(recent)}")
 
     # 3. Cash kept too long.
     collections = [(v.date, v.paid) for v in vs if v.method == Method.CASH and v.paid] + [
         (day(p.created_at), p.amount) for p in L.payments if p.sales_id == u.id and p.method == Method.CASH and upto(day(p.created_at))]
     handed = sum(c.amount for c in L.cash if c.sales_id == u.id and upto(day(c.created_at)))
     days, held = cash_age(collections, handed, end)
-    if days >= 3 and held > 0:
+    if days >= lim["cash_days"] and held > 0:
         add(min(20, (days - 2) * 4), f"Holding {ugx(held)} cash, the oldest collected {days} days ago. Cash usually comes in within a day or two")
 
     # 4. Sales recorded away from the school, or with no location.
     far = [v for v in recent if v.latitude is not None and v.school.latitude is not None
-           and km_between(v.latitude, v.longitude, v.school.latitude, v.school.longitude) > FAR_KM]
+           and km_between(v.latitude, v.longitude, v.school.latitude, v.school.longitude) > lim["far_km"]]
     if far:
-        add(min(15, 5 * len(far)), f"{len(far)} sale{'s' if len(far) > 1 else ''} recorded more than {FAR_KM} km from the school's usual spot")
+        add(min(15, 5 * len(far)), f"{len(far)} sale{'s' if len(far) > 1 else ''} recorded more than {km(lim['far_km'])} km from the school's usual spot")
     no_gps = sum(1 for v in recent if v.latitude is None)
     if len(recent) >= 5 and no_gps / len(recent) >= 0.5:
         add(8, f"{no_gps} of {len(recent)} sales have no location")
 
     # 5. Sales entered days after they happened.
-    late = [v for v in recent if (day(v.created_at) - v.date).days >= 3]
+    late = [v for v in recent if (day(v.created_at) - v.date).days >= lim["late_days"]]
     if late:
-        add(min(12, 4 * len(late)), f"{len(late)} sale{'s' if len(late) > 1 else ''} entered 3 or more days after the sale date")
+        add(min(12, 4 * len(late)), f"{len(late)} sale{'s' if len(late) > 1 else ''} entered {lim['late_days']} or more days after the sale date")
 
     # 6. Schools say the records are wrong.
     checks = SchoolCheck.objects.filter(visit__sales=u, result=SchoolCheck.Result.MISMATCH, created_at__date__gt=base_start,
@@ -116,13 +171,13 @@ def sales_risk(L, u, end, team_debt_share):
     # 8. Sales cancelled.
     cancelled = Visit.all_objects.filter(sales=u, cancelled_at__date__gt=start, cancelled_at__date__lte=end).count()
     if cancelled >= 2:
-        add(min(15, 5 * cancelled), f"{cancelled} sales cancelled in 30 days")
+        add(min(15, 5 * cancelled), f"{cancelled} sales cancelled in {lim['window_days']} days")
 
     value = sum(L.visit_value(v) for v in recent)
-    return reasons, f"{n(sum(v.copies for v in recent))} copies sold · {ugx(value)} in 30 days"
+    return reasons, f"{n(sum(v.copies for v in recent))} copies sold · {ugx(value)} in {lim['window_days']} days"
 
 
-def store_risk(L, u, end):
+def store_risk(L, u, end, lim):
     start = end - timedelta(days=60)
     reasons = []
     short = sum(i.expected - i.counted for i in StockCountItem.objects.filter(
@@ -136,18 +191,18 @@ def store_risk(L, u, end):
     collections = [(day(c.created_at), c.amount) for c in L.cash if c.created_by_id == u.id and day(c.created_at) <= end]
     handed = sum(h.amount for h in L.handovers if h.created_by_id == u.id and day(h.created_at) <= end)
     days, held = cash_age(collections, handed, end)
-    if days >= 3 and held > 0:
+    if days >= lim["cash_days"] and held > 0:
         reasons.append({"points": min(20, (days - 2) * 4), "text": f"Holding {ugx(held)} cash, the oldest received {days} days ago"})
     fewer = sum(1 for x in L.issues if x.created_by_id == u.id and x.sales_count is not None and x.sales_count < x.qty
                 and start < day(x.created_at) <= end)
     if fewer:
         reasons.append({"points": min(12, 4 * fewer), "text": f"Sales people counted fewer copies than were issued {fewer} time{'s' if fewer > 1 else ''}"})
-    received = sum(a for _, a in collections if _ > end - timedelta(days=WINDOW))
-    return reasons, f"Received {ugx(received)} cash in 30 days"
+    received = sum(a for _, a in collections if _ > end - timedelta(days=lim["window_days"]))
+    return reasons, f"Received {ugx(received)} cash in {lim['window_days']} days"
 
 
-def printer_risk(L, u, end):
-    start = end - timedelta(days=WINDOW)
+def printer_risk(L, u, end, lim):
+    start = end - timedelta(days=lim["window_days"])
     runs = [r for r in L.prints if r.created_by_id == u.id and r.done_at and day(r.done_at) <= end]
     recent = [r for r in runs if day(r.done_at) > start]
     reasons = []
@@ -160,34 +215,36 @@ def printer_risk(L, u, end):
     if rq >= 100 and oq >= 100:
         rate, base = sum(r.spoilt for r in recent) / rq, sum(r.spoilt for r in old) / oq
         if rate >= 0.05 and rate > base * 2:
-            reasons.append({"points": 12, "text": f"Spoilt {rate:.0%} of sheets in 30 days. Usually {base:.0%}"})
-    return reasons, f"Printed {n(rq)} copies in 30 days"
+            reasons.append({"points": 12, "text": f"Spoilt {rate:.0%} of sheets in {lim['window_days']} days. Usually {base:.0%}"})
+    return reasons, f"Printed {n(rq)} copies in {lim['window_days']} days"
 
 
 def risk_scores(L, end=None):
     end = end or timezone.localdate()
-    start = end - timedelta(days=WINDOW)
+    lim = limits()
+    start = end - timedelta(days=lim["window_days"])
     recent = [v for v in L.visits if start < v.date <= end and day(v.created_at) <= end]
     team_debt_share = (sum(1 for v in recent if v.paid < L.visit_value(v)) / len(recent)) if recent else 0
     out = []
     for u in L.staff(User.Role.SALES) + L.staff(User.Role.STORE) + L.staff(User.Role.PRINTER):
         if u.role == User.Role.SALES:
-            reasons, summary = sales_risk(L, u, end, team_debt_share)
+            reasons, summary = sales_risk(L, u, end, team_debt_share, lim)
         elif u.role == User.Role.STORE:
-            reasons, summary = store_risk(L, u, end)
+            reasons, summary = store_risk(L, u, end, lim)
         else:
-            reasons, summary = printer_risk(L, u, end)
+            reasons, summary = printer_risk(L, u, end, lim)
         reasons.sort(key=lambda r: -r["points"])
         score = min(100, sum(r["points"] for r in reasons))
         out.append({"user_id": u.id, "name": u.display_name, "role": u.get_role_display(), "score": score,
-                    "level": "high" if score >= HIGH else "watch" if score >= WATCH else "low", "reasons": reasons, "summary": summary})
+                    "level": "high" if score >= lim["high_score"] else "watch" if score >= lim["watch_score"] else "low", "reasons": reasons, "summary": summary})
     return out
 
 
 # ---------- unusual entries ----------
 def unusual_entries(L, end=None, include_dismissed=False):
     end = end or timezone.localdate()
-    start = end - timedelta(days=WINDOW)
+    lim = limits()
+    start = end - timedelta(days=lim["window_days"])
     out = []
 
     def flag(key, at, kind, who, text, usual, times=None, level="warn", link="/owner/fraud"):
@@ -205,29 +262,29 @@ def unusual_entries(L, end=None, include_dismissed=False):
         what = f"{v.school.name} bought {n(v.copies)} copies of {v.exam.name}"
         others = [x.copies for x in by_school[v.school_id] if x.id != v.id]
         cand = v.school.candidates
-        if cand and v.copies > cand * 1.5 and v.copies - cand >= 20:
+        if cand and v.copies > cand * lim["candidates_times"] and v.copies - cand >= 20:
             flag(f"visit-cand-{v.id}", v.created_at, "Sale", who, what, f"the school has {n(cand)} candidates", v.copies / cand, "bad", link)
-        elif len(others) >= 2 and median(others) > 0 and v.copies >= 3 * median(others) and v.copies - median(others) >= 30:
+        elif len(others) >= 2 and median(others) > 0 and v.copies >= lim["school_times"] * median(others) and v.copies - median(others) >= 30:
             m = median(others)
             flag(f"visit-school-{v.id}", v.created_at, "Sale", who, what, f"about {n(round(m))} copies per order", v.copies / m,
                  "bad" if v.copies >= 5 * m else "warn", link)
         else:
             mine = [x.copies for x in by_seller[v.sales_id] if x.id != v.id]
-            if len(mine) >= 5 and median(mine) > 0 and v.copies >= 4 * median(mine) and v.copies - median(mine) >= 40:
+            if len(mine) >= 5 and median(mine) > 0 and v.copies >= lim["seller_times"] * median(mine) and v.copies - median(mine) >= 40:
                 m = median(mine)
                 flag(f"visit-seller-{v.id}", v.created_at, "Sale", who, what, f"{who} usually sells about {n(round(m))} copies a time", v.copies / m,
                      link=link)
         if v.latitude is not None and v.school.latitude is not None:
-            km = km_between(v.latitude, v.longitude, v.school.latitude, v.school.longitude)
-            if km > FAR_KM:
-                flag(f"visit-far-{v.id}", v.created_at, "Location", who, f"Sale to {v.school.name} recorded {km:.1f} km from the school",
-                     "recorded at the school", None, "bad" if km > 10 else "warn", link)
+            dist = km_between(v.latitude, v.longitude, v.school.latitude, v.school.longitude)
+            if dist > lim["far_km"]:
+                flag(f"visit-far-{v.id}", v.created_at, "Location", who, f"Sale to {v.school.name} recorded {dist:.1f} km from the school",
+                     "recorded at the school", None, "bad" if dist > max(10, 5 * lim["far_km"]) else "warn", link)
         late = (day(v.created_at) - v.date).days
-        if late >= 3:
+        if late >= lim["late_days"]:
             flag(f"visit-late-{v.id}", v.created_at, "Sale", who, f"Sale to {v.school.name} dated {v.date:%d %b} was entered {late} days later",
                  "entered the same day", None, "warn", link)
         hour = timezone.localtime(v.created_at).hour
-        if hour >= 22 or hour < 5:
+        if (hour >= lim["night_from"] or hour < lim["night_to"]) if lim["night_from"] > lim["night_to"] else lim["night_from"] <= hour < lim["night_to"]:
             flag(f"visit-night-{v.id}", v.created_at, "Sale", who,
                  f"Sale to {v.school.name} entered at {timezone.localtime(v.created_at):%H:%M}", "entered during the day", None, "warn", link)
 
@@ -248,7 +305,7 @@ def unusual_entries(L, end=None, include_dismissed=False):
         if r.qty and len(others) >= 3 and r.spoilt >= 20:
             base = median(others)
             rate = r.spoilt / r.qty
-            if base > 0 and rate >= 3 * base:
+            if base > 0 and rate >= lim["spoilt_times"] * base:
                 flag(f"spoilt-{r.id}", r.done_at, "Printing", who, f"{exam.name}: {n(r.spoilt)} spoilt sheets for {n(r.qty)} copies",
                      f"about {n(round(base * r.qty))} spoilt", rate / base)
 
@@ -259,7 +316,7 @@ def unusual_entries(L, end=None, include_dismissed=False):
         if not (start < day(x.created_at) <= end):
             continue
         others = [y.qty for y in by_person[x.sales_id] if y.id != x.id]
-        if len(others) >= 3 and median(others) > 0 and x.qty >= 3 * median(others) and x.qty - median(others) >= 50:
+        if len(others) >= 3 and median(others) > 0 and x.qty >= lim["issue_times"] * median(others) and x.qty - median(others) >= 50:
             m = median(others)
             exam = L.exams.get(x.exam_id)
             flag(f"issue-{x.id}", x.created_at, "Copies issued", L.name(x.created_by_id),
@@ -274,7 +331,7 @@ def unusual_entries(L, end=None, include_dismissed=False):
         if not (start < e.date <= end):
             continue
         others = [y.amount for y in by_cat[e.category] if y.id != e.id]
-        if len(others) >= 3 and median(others) > 0 and e.amount >= 3 * median(others):
+        if len(others) >= 3 and median(others) > 0 and e.amount >= lim["expense_times"] * median(others):
             m = median(others)
             flag(f"expense-{e.id}", e.created_at, "Expense", L.name(e.created_by_id), f"{e.get_category_display()}: {ugx(e.amount)}"
                  + (f" ({e.note})" if e.note else ""), f"about {ugx(round(m))}", e.amount / m, link="/owner/reports")
@@ -294,6 +351,7 @@ def sigmoid(x):
 def debt_predictions(L, today=None):
     """Chance each school that owes pays within 30 days, from its own payment history and promises."""
     today = today or timezone.localdate()
+    lim = limits()
     pays = defaultdict(list)
     for p in L.payments:
         pays[p.visit_id].append(p)
@@ -369,7 +427,7 @@ def debt_predictions(L, today=None):
             why.append("The school disputed what was recorded")
 
         chance = max(3, min(97, round(100 * sigmoid(x))))
-        level = "good" if chance >= 65 else "warn" if chance >= 35 else "bad"
+        level = "good" if chance >= lim["debt_likely"] else "warn" if chance >= lim["debt_unlikely"] else "bad"
         if pending:
             action = f"Wait: promised {pending.promised_date:%d %b}"
         elif level == "bad":
@@ -386,6 +444,30 @@ def debt_predictions(L, today=None):
 
 
 # ---------- everything for the screen ----------
+def smart_for_screen(today=None):
+    """Smart checks for the branch in force; looking at all branches, each branch with its own limits."""
+    from accounts.models import Branch
+
+    from .branching import ALL, scope, use_branch
+    from .services import Ledger
+    ids = list(Branch.objects.filter(is_active=True).values_list("id", flat=True)) if scope() == ALL else []
+    if not ids:
+        return smart_summary(Ledger(), today)
+    parts = []
+    for b in ids:
+        with use_branch(b):
+            parts.append(smart_summary(Ledger(), today))
+    out = {"risk": [], "unusual": [], "debts": [], "data_days": max(p["data_days"] for p in parts),
+           "totals": {k: sum(p["totals"][k] for p in parts) for k in parts[0]["totals"]}}
+    for p in parts:
+        for k in ("risk", "unusual", "debts"):
+            out[k] += p[k]
+    out["risk"].sort(key=lambda r: -r["score"])
+    out["unusual"].sort(key=lambda f: (f["level"] != "bad", -(f["at"].timestamp())))
+    out["debts"].sort(key=lambda r: (r["chance"], -r["owes"]))
+    return out
+
+
 def smart_summary(L, today=None):
     today = today or timezone.localdate()
     risk = risk_scores(L, today)

@@ -230,6 +230,8 @@ Each reminder is sent once per stage and listed on the school's card ("Overdue r
 
 A score is a reason to check, not proof. Scores get sharper after about 4 weeks of records.
 
+Every limit (days looked at, when a score counts as Watch or High risk, how many times the usual order, distance from the school, days late, night hours, days cash may be held, debt chance levels…) can be changed per branch on **Settings → Smart checks limits**. Leave a box empty, or press **Reset all to defaults**, to go back to the default. Looking at all branches, each branch is checked with its own limits.
+
 ## Sessions (like the AWS console)
 
 - Everyone is signed out after **60 minutes with no activity**, and after **12 hours** in any case, then signs in again. Change these on Render with `SESSION_IDLE_MINUTES` and `SESSION_MAX_HOURS` on the backend.

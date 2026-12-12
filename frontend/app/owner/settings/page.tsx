@@ -9,7 +9,8 @@ import { type Me, isAdmin, useData } from "@/lib/session";
 
 type Prices = { bot_lower: number | null; bot_upper: number | null; mot_lower: number | null; mot_upper: number | null;
   eot_lower: number | null; eot_upper: number | null; other_price: number | null };
-type Row = Prices & { branch: number | null; branch_name: string; updated_at: string; updated_by: string; missing: string[]; copiers: string[] };
+type Row = Prices & { branch: number | null; branch_name: string; updated_at: string; updated_by: string; missing: string[]; copiers: string[]; smart: Limit[] };
+type Limit = { key: string; label: string; value: number; default: number; min: number; max: number; step: number; group: string };
 
 const KINDS: [string, string][] = [["bot", "Beginning of Term (BOT)"], ["mot", "Mid of Term (MOT)"], ["eot", "End of Term (EOT)"],
   ["oth", "Other exams by class (mocks, tests)"]];
@@ -30,6 +31,7 @@ function Settings({ me }: { me: Me }) {
       {rows.map((r) => <div key={r.branch ?? 0}>
         <PriceCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
         <CopierCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
+        <SmartLimitsCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
       </div>)}
     </>
   );
@@ -106,6 +108,48 @@ function CopierCard({ r, showBranch, onSaved }: { r: Row; showBranch: boolean; o
           <label>Add a copier<input value={add} onChange={(e) => setAdd(e.target.value)} placeholder="e.g. Copier 2 (Kyocera)" maxLength={60} /></label>
         </div>
         <div><button disabled={busy || !add.trim()}>Add copier</button></div>
+      </form>
+    </section>
+  );
+}
+
+const GROUPS: [string, string][] = [["general", "Scores"], ["sales", "Sales"], ["cash", "Cash"], ["store", "Store, printing and expenses"], ["debts", "Debt prediction"]];
+
+function SmartLimitsCard({ r, showBranch, onSaved }: { r: Row; showBranch: boolean; onSaved: () => void }) {
+  const { busy, run } = useAction();
+  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(r.smart.map((x) => [x.key, String(x.value)])));
+  const changed = r.smart.filter((x) => x.value !== x.default).length;
+  const save = (body: Record<string, string>) =>
+    run(() => api("settings", { method: "PATCH", body: { branch: r.branch, smart: body } }), "Smart checks limits saved").then((ok) => { if (ok) onSaved(); return ok; });
+  return (
+    <section className="block">
+      <div className="sectiontitle"><h2>Smart checks limits{showBranch && r.branch_name ? `: ${r.branch_name}` : ""}</h2></div>
+      <p className="mini" style={{ marginTop: 0 }}>
+        When <Link href="/owner/smart">Smart checks</Link> flags an entry or raises a score. Lower numbers flag more; higher numbers flag less.
+        Leave a box empty to use the default. {changed ? `${changed} changed from the default.` : "All at the default."}
+      </p>
+      <form onSubmit={async (e) => { e.preventDefault(); await save(v); }}>
+        {GROUPS.map(([g, title]) => {
+          const items = r.smart.filter((x) => x.group === g);
+          return !!items.length && (
+            <fieldset key={g} className="limits">
+              <legend>{title}</legend>
+              <div className="grid2">{items.map((x) => (
+                <label key={x.key}>{x.label}
+                  <input type="number" inputMode="decimal" min={x.min} max={x.max} step={x.step} value={v[x.key] ?? ""} placeholder={`Default ${x.default}`}
+                    onChange={(e) => setV({ ...v, [x.key]: e.target.value })} />
+                  <span className="mini">Default {x.default} · {x.min} to {x.max}</span>
+                </label>
+              ))}</div>
+            </fieldset>
+          );
+        })}
+        <div className="row-actions">
+          <button disabled={busy}>Save limits</button>
+          {!!changed && <button type="button" className="ghost" disabled={busy} onClick={async () => {
+            if (await save({})) setV(Object.fromEntries(r.smart.map((x) => [x.key, String(x.default)])));
+          }}>Reset all to defaults</button>}
+        </div>
       </form>
     </section>
   );

@@ -450,3 +450,7 @@ ul.debt-guess .panel { gap: 10px; }
   .seg button { white-space: normal; padding: 6px 4px; font-size: .8rem; line-height: 1.2; }
   .risk-head .pill, .dg-top .pill { display: none; }
 }
+fieldset.limits { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px 16px; margin: 0 0 12px; background: var(--surface); }
+fieldset.limits legend { font-weight: 700; padding: 0 6px; font-size: .9rem; }
+fieldset.limits label .mini { font-weight: 400; }
+.row-actions { display: flex; gap: 10px; flex-wrap: wrap; }

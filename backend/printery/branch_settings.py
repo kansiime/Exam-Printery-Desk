@@ -78,9 +78,15 @@ def clean_copiers(value):
     return out, None
 
 
+def smart_limits(st):
+    from .smart import DEFAULTS, LIMITS
+    return [{"key": k, "label": label, "value": (st.smart or {}).get(k, DEFAULTS[k]), "default": d, "min": lo, "max": hi, "step": step,
+             "group": g} for k, (label, d, lo, hi, step, g) in LIMITS.items()]
+
+
 def row(st):
     return {"branch": st.branch_id, "branch_name": st.branch.name if st.branch else "", **{f: getattr(st, f) for f in FIELDS},
-            "copiers": list(st.copiers or []) or [DEFAULT_COPIER],
+            "copiers": list(st.copiers or []) or [DEFAULT_COPIER], "smart": smart_limits(st),
             "updated_at": st.updated_at, "updated_by": st.updated_by.display_name if st.updated_by else "",
             "missing": [f for f in FIELDS if getattr(st, f) is None]}
 
@@ -120,6 +126,13 @@ def branch_settings(request):
             errors["copiers"] = err
         else:
             st.copiers = names
+    if "smart" in request.data:
+        from .smart import clean_limits
+        limits, errs = clean_limits(request.data.get("smart") if isinstance(request.data.get("smart"), dict) else {})
+        if errs:
+            errors.update({f"smart.{k}": v for k, v in errs.items()})
+        else:
+            st.smart = limits
     for f in FIELDS:
         if f not in request.data:
             continue

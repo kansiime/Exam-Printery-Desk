@@ -843,8 +843,8 @@ def notifications_read(request):
 @api_view(["GET"])
 @permission_classes([roles(OWNER)])
 def smart_view(request):
-    from .smart import smart_summary
-    return Response(smart_summary(Ledger()))
+    from .smart import smart_for_screen
+    return Response(smart_for_screen())
 
 
 from rest_framework.views import APIView  # noqa: E402
