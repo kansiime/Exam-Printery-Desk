@@ -149,7 +149,7 @@ function NewOrder({ onDone }: { onDone: () => void }) {
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("exams", { body: {
         name: f.get("name"), ordered_qty: Number(f.get("qty")),
-        sides: Number(f.get("sides")), numbered: f.get("numbered") === "1", note: f.get("note") || "", exam_date: f.get("exam_date") || null,
+        numbered: f.get("numbered") === "1", note: f.get("note") || "", exam_date: f.get("exam_date") || null,
       } }), "Print order sent to the printer");
       if (ok) { form.reset(); onDone(); }
     }}>
@@ -160,7 +160,6 @@ function NewOrder({ onDone }: { onDone: () => void }) {
         : <div className="banner info">Set the price for other exams in <Link href="/owner/settings">Settings</Link> before ordering.</div>)}
       <div className="grid3">
         <label>Copies to print<input name="qty" type="number" min={1} inputMode="numeric" required placeholder="100" /></label>
-        <label>Printing<select name="sides"><option value="1">One side</option><option value="2">Both sides</option></select></label>
         <label>Numbered copies<select name="numbered"><option value="1">Yes, numbered</option><option value="0">No</option></select></label>
         <label>Exam date<input name="exam_date" type="date" /></label>
       </div>

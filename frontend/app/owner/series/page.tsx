@@ -72,30 +72,59 @@ function TermExams() {
   );
 }
 
-/** Copies for each class. Quick fill puts the same number of copies in every class. */
+/** Copies for each class, in two price bands. Quick fill puts the same number in every class of a band (or all). */
 function ClassGrid({ lines, setLines, prices }: { lines: Line[]; setLines: (l: Line[]) => void; prices?: [number, number] }) {
   const [fill, setFill] = useState("");
-  const set = (i: number, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, qty: Number(v) || 0 } : l)));
+  const set = (level: string, v: string) => setLines(lines.map((l) => (l.level === level ? { ...l, qty: Math.max(0, Number(v) || 0) } : l)));
+  const fillBand = (lower: boolean | null) => setLines(lines.map((l) => (lower === null || LOWER.has(l.level) === lower ? { ...l, qty: Number(fill) || 0 } : l)));
   const total = lines.reduce((s, l) => s + l.qty, 0);
+  const bands: { lower: boolean; title: string; price?: number }[] = [
+    { lower: true, title: "Baby class to P.3", price: prices?.[0] }, { lower: false, title: "P.4 to P.7", price: prices?.[1] }];
+  return (
+    <div className="classpick">
+      <div className="quickfill">
+        <label>Same copies for many classes<input type="number" min={0} inputMode="numeric" value={fill} onChange={(e) => setFill(e.target.value)} placeholder="e.g. 1000" /></label>
+        <div className="row">
+          <button type="button" className="ghost" disabled={!fill} onClick={() => fillBand(null)}>Every class</button>
+          <button type="button" className="ghost" disabled={!fill} onClick={() => fillBand(true)}>Baby–P.3</button>
+          <button type="button" className="ghost" disabled={!fill} onClick={() => fillBand(false)}>P.4–P.7</button>
+          {total > 0 && <button type="button" className="ghost" onClick={() => setLines(lines.map((l) => ({ ...l, qty: 0 })))}>Clear</button>}
+        </div>
+      </div>
+      {bands.map((band) => {
+        const mine = lines.filter((l) => LOWER.has(l.level) === band.lower);
+        const copies = mine.reduce((s, l) => s + l.qty, 0);
+        return (
+          <div className={`band ${band.lower ? "lower" : "upper"}`} key={band.title}>
+            <div className="band-head">
+              <b>{band.title}</b>
+              <span className="mini">{band.price != null ? `${ugx(band.price)} per copy` : "Price not set"} · {fmt(copies)} copies{band.price != null && copies ? ` · ${ugx(copies * band.price)}` : ""}</span>
+            </div>
+            <div className="tiles">
+              {mine.map((l) => (
+                <label key={l.level} className={`tile ${l.qty ? "on" : ""}`}>
+                  <span>{CLASSES.find((c) => c[0] === l.level)?.[1]}</span>
+                  <input aria-label={`Copies for ${CLASSES.find((c) => c[0] === l.level)?.[1]}`} type="number" min={0} inputMode="numeric"
+                    value={l.qty || ""} placeholder="0" onChange={(e) => set(l.level, e.target.value)} />
+                </label>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Sticky bar with the order's total and the button. */
+function OrderBar({ lines, prices, busy, disabled, label }: { lines: Line[]; prices?: [number, number]; busy: boolean; disabled?: boolean; label: string }) {
+  const total = lines.reduce((s, l) => s + l.qty, 0);
+  const classes = lines.filter((l) => l.qty > 0).length;
   const value = prices ? lines.reduce((s, l) => s + l.qty * (LOWER.has(l.level) ? prices[0] : prices[1]), 0) : 0;
   return (
-    <div className="classgrid">
-      <div className="row">
-        <label className="grow" style={{ margin: 0 }}>Same copies for every class<input type="number" min={0} inputMode="numeric" value={fill} onChange={(e) => setFill(e.target.value)} placeholder="e.g. 1000" /></label>
-        <button type="button" className="ghost" onClick={() => setLines(lines.map((l) => ({ ...l, qty: Number(fill) || 0 })))}>Fill all classes</button>
-      </div>
-      <table>
-        <thead><tr><th>Class</th><th>Copies</th></tr></thead>
-        <tbody>
-          {lines.map((l, i) => (
-            <tr key={l.level} className={LOWER.has(l.level) ? "" : "upper"}>
-              <td><b>{CLASSES.find((c) => c[0] === l.level)?.[1]}</b></td>
-              <td><input aria-label="Copies" type="number" min={0} inputMode="numeric" value={l.qty || ""} placeholder="0" onChange={(e) => set(i, e.target.value)} /></td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot><tr><td>Total</td><td><b>{fmt(total)}</b> copies{prices ? <> · worth {ugx(value)}</> : null}</td></tr></tfoot>
-      </table>
+    <div className="orderbar">
+      <div><b>{fmt(total)}</b> copies · {classes} class{classes === 1 ? "" : "es"}{prices && total ? <> · worth <b>{ugx(value)}</b></> : null}</div>
+      <button disabled={busy || disabled || !total}>{label}</button>
     </div>
   );
 }
@@ -106,38 +135,63 @@ function NewSeries({ onDone }: { onDone: () => void }) {
   const { busy, run } = useAction();
   const [lines, setLines] = useState<Line[]>(blankLines());
   const [kind, setKind] = useState("BOT");
+  const [term, setTerm] = useState(1);
+  const [numbered, setNumbered] = useState(true);
   const settings = useData<{ [k: string]: number | null }[]>("settings");
   const st = settings.data?.length === 1 ? settings.data[0] : null;
   const k = kind.toLowerCase();
   const lower = st?.[`${k}_lower`] ?? null, upper = st?.[`${k}_upper`] ?? null;
   const prices: [number, number] | undefined = lower != null && upper != null ? [lower, upper] : undefined;
   return (
-    <form onSubmit={async (e) => {
+    <form className="termform" onSubmit={async (e) => {
       e.preventDefault();
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("series", { body: {
-        kind: f.get("kind"), name: f.get("name") || "", term: Number(f.get("term")), year: Number(f.get("year")), 
-        exam_date: f.get("exam_date") || null, note: f.get("note"), sides: Number(f.get("sides")), numbered: f.get("numbered") === "1",
+        kind, name: f.get("name") || "", term, year: Number(f.get("year")),
+        exam_date: f.get("exam_date") || null, note: f.get("note"), numbered,
         lines: lines.filter((l) => l.qty > 0),
       } }), "Term exam ordered. The printers have been told.");
-      if (ok) { form.reset(); setLines(blankLines()); setKind("BOT"); onDone(); }
+      if (ok) { form.reset(); setLines(blankLines()); setKind("BOT"); setTerm(1); setNumbered(true); onDone(); }
     }}>
-      <div className="grid3">
-        <label>Exam<select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        {kind === "OTH" && <label>Name of the exam<input name="name" required minLength={2} maxLength={80} placeholder="e.g. Mock 1, Weekly test 3" /></label>}
-        <label>Term<select name="term" defaultValue="1"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option></select></label>
-        <label>Year<input name="year" type="number" min={2000} max={2100} inputMode="numeric" required defaultValue={new Date().getFullYear()} /></label>
-        <label>Exam date (optional)<input name="exam_date" type="date" /></label>
-        <label>Printed on<select name="sides" defaultValue="1"><option value="1">One side</option><option value="2">Both sides</option></select></label>
-        <label>Serial numbers on copies<select name="numbered" defaultValue="1"><option value="1">Yes</option><option value="0">No</option></select></label>
-        <label>Note for the printers (optional)<input name="note" maxLength={300} /></label>
+      <div className="formstep">
+        <span className="stepno">1</span>
+        <div className="stepbody">
+          <h4>Which exam?</h4>
+          <div className="chips" role="radiogroup" aria-label="Exam">
+            {KINDS.map(([v, l]) => <button type="button" role="radio" aria-checked={kind === v} key={v} className={`chip ${kind === v ? "on" : ""}`} onClick={() => setKind(v)}>{l}</button>)}
+          </div>
+          {kind === "OTH" && <label>Name of the exam<input name="name" required minLength={2} maxLength={80} placeholder="e.g. Mock 1, Weekly test 3" /></label>}
+          <div className="termyear">
+            <div className="chips" role="radiogroup" aria-label="Term">
+              {[1, 2, 3].map((n) => <button type="button" role="radio" aria-checked={term === n} key={n} className={`chip ${term === n ? "on" : ""}`} onClick={() => setTerm(n)}>Term {n}</button>)}
+            </div>
+            <label className="year">Year<input name="year" type="number" min={2000} max={2100} inputMode="numeric" required defaultValue={new Date().getFullYear()} /></label>
+          </div>
+          {settings.data && (prices
+            ? <p className="mini" style={{ margin: 0 }}>Prices from <Link href="/owner/settings">Settings</Link>: Baby class to P.3 {ugx(prices[0])}, P.4 to P.7 {ugx(prices[1])} per copy.</p>
+            : st ? <div className="banner info">Set the {kind === "OTH" ? "other exam" : kind} prices per copy in <Link href="/owner/settings">Settings</Link> before ordering.</div>
+            : <div className="banner info">Choose a branch at the top of the screen to order.</div>)}
+        </div>
       </div>
-      {settings.data && (prices
-        ? <p className="mini" style={{ margin: 0 }}>Prices from <Link href="/owner/settings">Settings</Link>: Baby class to P.3 {ugx(prices[0])}, P.4 to P.7 {ugx(prices[1])} per copy.</p>
-        : st ? <div className="banner info">Set the {kind === "OTH" ? "other exam" : kind} prices per copy in <Link href="/owner/settings">Settings</Link> before ordering.</div>
-        : <div className="banner info">Choose a branch at the top of the screen to order.</div>)}
-      <ClassGrid lines={lines} setLines={setLines} prices={prices} />
-      <div><button disabled={busy || !prices}>Order the term exam</button></div>
+      <div className="formstep">
+        <span className="stepno">2</span>
+        <div className="stepbody">
+          <h4>Copies for each class</h4>
+          <ClassGrid lines={lines} setLines={setLines} prices={prices} />
+        </div>
+      </div>
+      <div className="formstep">
+        <span className="stepno">3</span>
+        <div className="stepbody">
+          <h4>Details <span className="mini">(optional)</span></h4>
+          <div className="grid2">
+            <label>Exam date<input name="exam_date" type="date" /></label>
+            <label>Note for the printers<input name="note" maxLength={300} placeholder="e.g. staple top left" /></label>
+          </div>
+          <label className="switch"><input type="checkbox" checked={numbered} onChange={(e) => setNumbered(e.target.checked)} /><span />Serial numbers on copies <span className="mini">(helps trace copies that leak)</span></label>
+        </div>
+      </div>
+      <OrderBar lines={lines} prices={prices} busy={busy} disabled={!prices} label="Order the term exam" />
     </form>
   );
 }
@@ -199,17 +253,16 @@ function ExtraOrder({ s, onDone }: { s: Series; onDone: () => void }) {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
       const ok = await run(() => api(`series/${s.id}/order`, { body: { lines: ready.filter((l) => l.qty > 0), note: f.get("note"),
-        sides: Number(f.get("sides")), numbered: f.get("numbered") === "1" } }), "Extra order sent to the printers.");
+        numbered: f.get("numbered") === "1" } }), "Extra order sent to the printers.");
       if (ok) onDone();
     }}>
       <p className="mini" style={{ margin: 0 }}>Only the classes that need more copies. Each becomes its own print order (order {s.orders_count + 1}) at this exam&apos;s prices.</p>
       <ClassGrid lines={ready} setLines={setLines} prices={[s.lower_price, s.upper_price]} />
-      <div className="grid3">
-        <label>Printed on<select name="sides" defaultValue="1"><option value="1">One side</option><option value="2">Both sides</option></select></label>
+      <div className="grid2">
         <label>Serial numbers<select name="numbered" defaultValue="1"><option value="1">Yes</option><option value="0">No</option></select></label>
         <label>Note (e.g. who asked)<input name="note" maxLength={300} /></label>
       </div>
-      <div><button disabled={busy}>Send extra order</button></div>
+      <OrderBar lines={ready} prices={[s.lower_price, s.upper_price]} busy={busy} label="Send extra order" />
     </form>
   );
 }

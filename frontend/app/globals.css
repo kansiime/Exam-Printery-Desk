@@ -521,3 +521,38 @@ fieldset.limits label .mini { font-weight: 400; }
   .org-branch { padding: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } .person { transition: none; } }
+
+/* Term exam order form */
+.termform { display: grid; gap: 4px; }
+.formstep { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; padding: 14px 0; position: relative; }
+.formstep + .formstep { border-top: 1px dashed var(--line); }
+.stepno { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .9rem; }
+.stepbody { display: grid; gap: 12px; min-width: 0; }
+.stepbody h4 { margin: 4px 0 0; font-size: 1rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); border-radius: 99px; min-height: 40px; padding: 8px 14px; font-size: .9rem; font-weight: 600; box-shadow: none; }
+.chip:hover { border-color: var(--accent); }
+.chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.termyear { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.termyear .year { width: 120px; }
+.classpick { display: grid; gap: 12px; }
+.quickfill { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 12px; background: var(--surface-2); border-radius: var(--radius-sm); }
+.quickfill label { flex: 1 1 200px; margin: 0; }
+.band { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: grid; gap: 10px; border-left: 4px solid var(--r-sales, #15803d); }
+.band.upper { border-left-color: var(--accent); }
+.band-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.tile { display: grid; gap: 4px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1.5px solid transparent; font-size: .82rem; font-weight: 600; color: var(--muted); margin: 0; }
+.tile.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.tile input { font-size: 1.1rem; font-weight: 700; padding: 6px 8px; min-height: 0; text-align: center; background: var(--surface); }
+.switch { display: flex; flex-direction: row; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch > span:first-of-type { width: 42px; height: 24px; border-radius: 99px; background: var(--line); position: relative; flex: 0 0 auto; transition: background .15s; }
+.switch > span:first-of-type::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(18px); }
+.switch input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.orderbar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 14px; margin-top: 6px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
+@media (max-width: 900px) { .orderbar { bottom: 76px; } .formstep { grid-template-columns: 1fr; gap: 8px; } .stepno { width: 26px; height: 26px; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .termform .chips[aria-label="Exam"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .termform .chips[aria-label="Exam"] .chip { border-radius: 14px; line-height: 1.25; } }

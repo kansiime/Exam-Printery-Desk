@@ -69,7 +69,7 @@ function Ticket({ exam, run, me, copiers, onDone }: { exam: Exam; run?: Run; me:
         <div className="t">
           <div className="no">ORDERED {when(exam.created_at).toUpperCase()}</div>
           <h3>{exam.name}</h3>
-          <p className="sub">{exam.sides === 2 ? "Both sides" : "One side"}{exam.numbered ? " · numbered copies" : ""}{exam.note ? " · " + exam.note : ""}</p>
+          {(exam.numbered || exam.note) && <p className="sub">{[exam.numbered ? "Numbered copies" : "", exam.note].filter(Boolean).join(" · ")}</p>}
         </div>
         <div style={{ textAlign: "right" }}><div className="big">{fmt(exam.ordered_qty)}</div><div className="mini">copies to print</div></div>
       </div>
