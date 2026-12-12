@@ -95,3 +95,29 @@ class ResetRequest(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="reset_requests")
     created_at = models.DateTimeField(auto_now_add=True)
     handled_at = models.DateTimeField(null=True, blank=True)
+
+
+class UserSession(models.Model):
+    """One signed-in device. Like the AWS console: it ends after a period of no activity (idle limit)
+    and after a maximum length even while active, and can be signed out from another device."""
+
+    class End(models.TextChoices):
+        SIGNED_OUT = "signed_out", "Signed out"
+        IDLE = "idle", "No activity"
+        MAX = "max", "Reached the time limit"
+        REVOKED = "revoked", "Signed out from another device"
+        PASSWORD = "password", "Password changed"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="sessions")
+    session_key = models.CharField(max_length=40, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen = models.DateTimeField()
+    expires_at = models.DateTimeField(help_text="Maximum length: the session ends then even if active")
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    device = models.CharField(max_length=80, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    end_reason = models.CharField(max_length=12, choices=End.choices, blank=True)
+    ended_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["-last_seen"]

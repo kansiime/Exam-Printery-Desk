@@ -3,6 +3,7 @@ import { Shell } from "@/components/Shell";
 import { PageHead, T, useAction, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { LanguagePicker } from "@/lib/i18n";
+import { MyDevices } from "@/components/Devices";
 import { ROLE_LABEL } from "@/lib/format";
 import { Me, useSession } from "@/lib/session";
 
@@ -17,6 +18,7 @@ function Account({ me }: { me: Me }) {
     <>
       <PageHead title="My account" sub={`${me.name} · ${ROLE_LABEL[me.role]} · username ${me.username}`} />
       <Details me={me} />
+      <MyDevices />
       <section className="panel"><h2>Language</h2><p className="sub">Menus, buttons and the help guide can be shown in Luganda.</p><LanguagePicker /></section>
       <section className="panel">
         <div><h2>Change password</h2><p className="sub">Choose something only you know, at least 8 characters. Other phones signed in to your account will be signed out.</p></div>

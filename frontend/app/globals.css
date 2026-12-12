@@ -393,3 +393,8 @@ b.bad { color: var(--bad); }
   .paper-out, .paper-out span, .printer-body .light, .splash-bar span { animation: none; }
   .splash-bar span { width: 100%; opacity: .5; }
 }
+
+/* session time-out warning */
+.session-warn { text-align: center; justify-items: center; }
+.session-warn .countdown { font-family: var(--f-display); font-size: 2.6rem; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1; }
+.session-warn .row { width: 100%; }

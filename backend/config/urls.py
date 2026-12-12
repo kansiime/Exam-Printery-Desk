@@ -3,6 +3,7 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
+from accounts import sessions as account_sessions
 from printery import branch_settings, branches, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
 from printery import views as v
 
@@ -35,6 +36,11 @@ api = [
     path("auth/login/", v.login_view),
     path("auth/logout/", v.logout_view),
     path("auth/me/", v.me),
+    path("auth/session/", account_sessions.session_status),
+    path("auth/session/keep-alive/", account_sessions.keep_alive),
+    path("auth/sessions/", account_sessions.my_sessions),
+    path("auth/sessions/end-others/", account_sessions.end_other_sessions),
+    path("auth/sessions/<int:session_id>/end/", account_sessions.end_my_session),
     path("auth/password/forgot/", passwords.forgot),
     path("auth/password/reset/", passwords.reset),
     path("auth/password/change/", passwords.change),

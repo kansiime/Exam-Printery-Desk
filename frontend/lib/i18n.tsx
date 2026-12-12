@@ -7,6 +7,17 @@ import { createContext, useContext, useEffect, useState } from "react";
 export type Lang = "en" | "lg" | "nyn";
 
 const LG: Record<string, string> = {
+  "Are you still there?": "Okyaliwo?",
+  "Stay signed in": "Sigala ng'oyingidde",
+  "Your session is about to reach its time limit": "Obudde bwo okuyingira bunaatera okuggwako",
+  "Your session has ended.": "Obudde bwo okuyingira buweddeko.",
+  "Your session has ended. Sign in again.": "Obudde bwo okuyingira buweddeko. Yingira nate.",
+  "Signed-in devices": "Ebyuma ebiyingiddemu",
+  "This device": "Ekyuma kino",
+  "Sign out all other devices": "Fulumya ebyuma ebirala byonna",
+  "Sign out everywhere": "Fulumya buli wamu",
+  "Recently ended": "Ebyakaggwaako",
+  "OK": "Kale",
   "Loading": "Kitegekebwa",
   "Preparing your desk…": "Tutegeka emmeeza yo…",
   "Waking up the server…": "Tuzuukusa seva…",
@@ -64,6 +75,17 @@ const LG: Record<string, string> = {
 };
 
 const NYN: Record<string, string> = {
+  "Are you still there?": "Okyaariho?",
+  "Stay signed in": "Guma otaahire",
+  "Your session is about to reach its time limit": "Obunaku bwawe bw'okutaaha nibuhaika aha muheru",
+  "Your session has ended.": "Obunaku bwawe bw'okutaaha bwahwa.",
+  "Your session has ended. Sign in again.": "Obunaku bwawe bw'okutaaha bwahwa. Taaha kandi.",
+  "Signed-in devices": "Ebyoma ebitaahiremu",
+  "This device": "Ekyoma eki",
+  "Sign out all other devices": "Shohora ebyoma ebindi byona",
+  "Sign out everywhere": "Shohora hoona",
+  "Recently ended": "Ebyaheza juba",
+  "OK": "Ego",
   "Loading": "Nikiteeraho",
   "Preparing your desk…": "Nitutebeekanisa emeeza yaawe…",
   "Waking up the server…": "Nitwimutsya seva…",

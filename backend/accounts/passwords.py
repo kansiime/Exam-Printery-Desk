@@ -104,6 +104,9 @@ def reset(request):
         user.failed_logins, user.locked_until = 0, None
         user.save(update_fields=["password", "failed_logins", "locked_until"])
         entry.used_at = timezone.now()
+        from .models import UserSession
+        from .sessions import end_all
+        end_all(user, UserSession.End.PASSWORD)
         entry.save(update_fields=["used_at"])
     return Response({"detail": "Password changed. Sign in with your new password."})
 
@@ -119,6 +122,9 @@ def change(request):
     user.set_password(new_password)
     user.save(update_fields=["password"])
     update_session_auth_hash(request, user)  # stay signed in here; other phones are signed out
+    from .models import UserSession
+    from .sessions import end_all
+    end_all(user, UserSession.End.PASSWORD, keep=request.session.session_key)
     return Response({"detail": "Password changed."})
 
 

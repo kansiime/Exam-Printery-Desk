@@ -219,6 +219,13 @@ Each reminder is sent once per stage and listed on the school's card ("Overdue r
 3. In the **backend** service → **Environment**, set `DJANGO_CSRF_TRUSTED_ORIGINS` to `https://app.edgarprintery.com` (comma-separate if you keep the onrender address too).
 4. Your team then opens `https://app.edgarprintery.com`. QR stickers made after the change carry the new address; print new stickers or keep the old address working.
 
+## Sessions (like the AWS console)
+
+- Everyone is signed out after **60 minutes with no activity**, and after **12 hours** in any case, then signs in again. Change these on Render with `SESSION_IDLE_MINUTES` and `SESSION_MAX_HOURS` on the backend.
+- Two minutes before the end, a box counts down: **Stay signed in** keeps working (idle limit only; the 12-hour limit can't be extended). Open tabs stay in step.
+- After signing in again, the person goes back to the page they were on, with a note saying why they were signed out. Visits saved offline stay on the phone and send after signing in.
+- **My account → Signed-in devices** shows every phone or computer signed in (device, place, last active), with sign-out per device or all other devices. The owner can sign a worker out everywhere from **Team**. Changing or resetting a password signs out the other devices.
+
 ## Several people in a role
 
 Any number of printers, store keepers and sales people can work at once. Each record shows who made it. Only the printer who started a job (or the owner) can post its count. Cash is tracked per store keeper as well as per sales person.

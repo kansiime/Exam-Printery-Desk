@@ -29,7 +29,7 @@ export function Bell() {
 
   const load = useCallback(async () => {
     try {
-      const d = await api<{ unread: number; items: Note[] }>("notifications");
+      const d = await api<{ unread: number; items: Note[] }>("notifications", { passive: true });
       setItems(d.items);
       setUnread(d.unread);
       const newest = d.items[0]?.id ?? 0;

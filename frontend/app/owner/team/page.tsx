@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { WorkerDevices } from "@/components/Devices";
 import { Shell } from "@/components/Shell";
 import { Disclosure, EmptyCard, ErrorNote, GiveResetCode, PageHead, Pill, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -104,6 +105,7 @@ function Member({ me, user: u, onSaved }: { me: Me; user: User; onSaved: () => v
         </>}
         {editable && <button type="button" className="ghost" onClick={() => setEdit((x) => !x)}>{edit ? "Close" : "Edit"}</button>}
       </div>
+      {edit && <WorkerDevices userId={u.id} />}
       {edit && <GiveResetCode userId={u.id} label="Create a password reset code" />}
       {edit && (
         <form onSubmit={async (e) => {

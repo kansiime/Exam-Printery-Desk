@@ -56,9 +56,11 @@ function messageFrom(data: unknown): [string, Record<string, string>] {
   return [first || "Something went wrong. Try again.", fields];
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData; passive?: boolean } = {}): Promise<T> {
   const method = opts.method ?? (opts.body || opts.form ? "POST" : "GET");
   const headers: Record<string, string> = { Accept: "application/json", ...branchHeaders() };
+  // Background checks (alerts, session time left) don't count as the person being active.
+  if (opts.passive) headers["X-Activity"] = "passive";
   if (method !== "GET") {
     if (!cookie("csrftoken")) await fetch("/api/auth/csrf/", { credentials: "same-origin" }).catch(() => undefined);
     headers["X-CSRFToken"] = decodeURIComponent(cookie("csrftoken"));
@@ -89,6 +91,17 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   window.dispatchEvent(new CustomEvent("printery:awake"));
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status === 401 && data?.code === "session_ended") {
+      // The session timed out or was signed out elsewhere: the frame sends the person to sign in again.
+      // Kept here too, so the sign-in page can say why even when this was the very first request after a reload.
+      try {
+        if (!sessionStorage.getItem("printery-session-ended") && location.pathname !== "/login")
+          sessionStorage.setItem("printery-session-ended", JSON.stringify({ message: data.detail, next: location.pathname }));
+        const c = new BroadcastChannel("printery-session"); c.postMessage({ type: "ended", message: data.detail }); c.close();
+      } catch {}
+      window.dispatchEvent(new CustomEvent("printery:session-ended", { detail: data.detail }));
+      throw new ApiError(401, data.detail);
+    }
     if (res.status === 403 && data?.detail?.includes("CSRF")) throw new ApiError(403, "Your session expired. Reload the page.");
     let [msg, fields] = messageFrom(data);
     // Not a normal answer from the backend: show the code so the cause can be found.

@@ -116,11 +116,17 @@ def login_view(request):
         user.failed_logins, user.locked_until = 0, None
         user.save(update_fields=["failed_logins", "locked_until"])
     login(request, user)
+    from accounts.sessions import start
+    start(request, user)
     return Response(me_payload(user))
 
 
 @api_view(["POST"])
 def logout_view(request):
+    from accounts.models import UserSession
+    from accounts.sessions import end
+    if request.session.session_key:
+        end([request.session.session_key], UserSession.End.SIGNED_OUT, by=request.user if request.user.is_authenticated else None)
     logout(request)
     return Response({"ok": True})
 
@@ -176,6 +182,17 @@ class UserViewSet(viewsets.ModelViewSet):
         if s == ALL:
             return qs
         return qs.filter(Q(branch_id=s) | Q(role=OWNER) | Q(is_superuser=True)) if s is not None else qs.filter(branch__isnull=True)
+
+    @action(detail=True, methods=["get", "post"])
+    def sessions(self, request, pk=None):
+        """GET: the person's signed-in devices. POST: sign them out everywhere."""
+        from accounts.models import UserSession
+        from accounts.sessions import end_all, rows
+        u = self.get_object()
+        if request.method == "POST":
+            end_all(u, UserSession.End.REVOKED, by=request.user)
+            return Response({"ok": True})
+        return Response(rows(u))
 
     @action(detail=True, methods=["post"])
     def unlock(self, request, pk=None):

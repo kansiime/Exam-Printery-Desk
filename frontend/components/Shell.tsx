@@ -8,6 +8,7 @@ import { Me, chosenBranch, useGuard, useSession } from "@/lib/session";
 import { useT } from "@/lib/i18n";
 import { Bell } from "./Bell";
 import { Splash } from "./Splash";
+import { SessionWatch, broadcastSignedOut } from "./SessionWatch";
 import { Guide, useFirstTimeGuide } from "./Guide";
 import { Icon, Logo } from "./icons";
 import { useAction } from "./ui";
@@ -116,6 +117,7 @@ export function Shell({ allow, exact, children }: { allow: Me["role"][]; exact?:
 
       <main className="content">{children(me)}</main>
       <Guide me={me} open={guide.open} onClose={guide.close} />
+      <SessionWatch />
       {more && (
         <div className="moresheet-backdrop" onClick={() => setMore(false)}>
           <nav className="moresheet" aria-label={t("More")} onClick={(e) => e.stopPropagation()}>
@@ -182,6 +184,7 @@ function AccountMenu({ me, extra, onGuide, onFeedback }: { me: Me; extra: Tab[];
           <button type="button" className="plain" onClick={() => { setOpen(false); onGuide(); }}><Icon name="inbox" />{t("Help guide")}</button>
           <button type="button" className="plain" onClick={() => { setOpen(false); onFeedback(); }}><Icon name="alert" />{t("Report a problem or idea")}</button>
           <button type="button" className="plain" onClick={async () => {
+            broadcastSignedOut();
             await api("auth/logout", { body: {} }).catch(() => undefined);
             setBranch("");
             setMe(null);

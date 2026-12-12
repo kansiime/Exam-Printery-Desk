@@ -67,6 +67,7 @@ async function doFlush(): Promise<{ sent: number; failed: number }> {
       sent++;
     } catch (e) {
       if (e instanceof OfflineError) break;
+      if (e instanceof ApiError && e.status === 401) break; // signed out: keep it until they sign in again
       failed++;
       await put({ ...p, error: e instanceof ApiError ? e.message : "Could not send" });
     }
