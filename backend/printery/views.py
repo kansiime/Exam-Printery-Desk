@@ -42,7 +42,17 @@ def protected_media(request, path):
     from django.views.static import serve
     if not request.user.is_authenticated:
         return HttpResponseForbidden("Sign in to see photos.")
-    return serve(request, path, document_root=settings.MEDIA_ROOT)
+    from django.http import Http404, HttpResponse
+    from .models import StoredFile
+    row = StoredFile.objects.filter(name=path).first()
+    if row is not None:
+        resp = HttpResponse(bytes(row.content), content_type=row.content_type)
+        resp["Cache-Control"] = "private, max-age=86400"
+        return resp
+    try:  # photos saved on the disk before they moved to the database
+        return serve(request, path, document_root=settings.MEDIA_ROOT)
+    except Http404:
+        raise Http404("This photo is no longer stored. Photos saved before the move to the database were lost when the server restarted.")
 
 
 # ---------- auth ----------

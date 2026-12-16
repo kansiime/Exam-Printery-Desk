@@ -672,3 +672,16 @@ class SmartFlag(models.Model):
     key = models.CharField(max_length=80, unique=True)
     dismissed_at = models.DateTimeField(auto_now_add=True)
     dismissed_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+
+class StoredFile(models.Model):
+    """A photo kept in the database (see db_storage.py), so it survives deploys."""
+
+    name = models.CharField(max_length=255, unique=True)
+    content = models.BinaryField()
+    size = models.PositiveIntegerField(default=0)
+    content_type = models.CharField(max_length=100, default="image/jpeg")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
