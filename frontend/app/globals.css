@@ -720,3 +720,28 @@ button.seller.on { border-color: var(--accent); background: var(--accent-soft); 
 .danger-zone h2 { color: var(--bad); }
 button.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
 button.danger-solid:disabled { opacity: .5; }
+
+/* printing jobs: one card per order, one compact row per class */
+.jobgroup { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.jobgroup > header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.jobgroup > header h3 { margin: 0; font-size: 1.02rem; }
+.jobrows > .jobrow { padding: 12px 18px; display: grid; gap: 12px; margin: 0; }
+.jobrows > .jobrow + .jobrow { border-top: 1px solid var(--line); }
+.jobrow.going { background: var(--accent-soft); }
+.jobline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.jobinfo { flex: 1; min-width: 200px; display: grid; grid-template-columns: minmax(90px, auto) auto 1fr; align-items: baseline; gap: 4px 16px; }
+.jobinfo b { font-size: 1rem; }
+.jobqty { font-weight: 700; font-variant-numeric: tabular-nums; }
+.jobacts { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.jobmore { display: grid; gap: 10px; padding: 12px; max-width: 720px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.jobmore label { margin: 0; }
+button.linkish { background: none; border: 0; box-shadow: none; padding: 4px 2px; color: var(--accent); font-weight: 600; min-height: 0; }
+button.linkish:hover { text-decoration: underline; background: none; }
+button.jobbtn { min-height: 40px; padding: 8px 16px; font-size: .92rem; white-space: nowrap; }
+@media (max-width: 560px) {
+  .jobrows > .jobrow { padding: 10px 14px; }
+  .jobline { flex-wrap: nowrap; }
+  .jobinfo { min-width: 0; grid-template-columns: 1fr; gap: 2px; }
+  .jobacts { flex-direction: column-reverse; align-items: flex-end; gap: 2px; }
+  .jobacts button.linkish { font-size: .82rem; }
+}

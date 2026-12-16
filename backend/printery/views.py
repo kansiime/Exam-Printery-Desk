@@ -236,7 +236,7 @@ class PrintViewSet(CreateListViewSet):
     def perform_create(self, serializer):
         run = serializer.save(created_by=self.request.user)
         N.tell_roles([OWNER], f"{self.request.user.display_name} started printing {run.exam.name}",
-                     f"Meter before: {run.meter_before:,} on {run.machine}.", "/owner/fraud", photos=[N.photo_url(run.photo_before)],
+                     (f"Meter before: {run.meter_before:,} on {run.machine}." if run.meter_before is not None else "No meter reading was entered."), "/owner/fraud", photos=[N.photo_url(run.photo_before)],
                      exclude=self.request.user)
 
     @action(detail=True, methods=["post"])
@@ -252,8 +252,9 @@ class PrintViewSet(CreateListViewSet):
         from .services import meter_check
         m = meter_check(e, run)
         N.tell_roles([OWNER], f"{request.user.display_name} printed {run.qty:,} copies of {e.name}",
-                     f"Meter {run.meter_before:,} → {run.meter_after:,} = {run.meter_pages:,} pages, "
-                     f"{m['per_copy']} pages per copy with {run.spoilt} spoilt. " + (m["problem"][:1].upper() + m["problem"][1:] if m["problem"] else "Meter matches."),
+                     (f"Meter {run.meter_before:,} → {run.meter_after:,} = {run.meter_pages:,} pages, "
+                      f"{m['per_copy']} pages per copy with {run.spoilt} spoilt. " + (m["problem"][:1].upper() + m["problem"][1:] if m["problem"] else "Meter matches.")
+                      if run.meter_pages is not None else f"{run.spoilt} spoilt. No meter readings were entered."),
                      "/owner/fraud", Notification.Level.URGENT if m["level"] == "bad" else Notification.Level.INFO,
                      photos=[N.photo_url(run.photo_before), N.photo_url(run.photo_after)], exclude=request.user)
         N.tell_roles([STORE], f"{e.name} is printed", "Fold and count the copies, then confirm the count.", "/store", Notification.Level.ACTION)

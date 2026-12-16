@@ -107,7 +107,7 @@ def branch_reminders(now=None):
                  "/print", ACTION, f"rem:print:{p.id}:1")
         if age > PRINT_POST_OWNER:
             send(owners, f"{exam.name}: printing not posted after {hours(age)} hours",
-                 f"{L.name(p.created_by_id)} started at meter {p.meter_before:,} but has not posted the count.",
+                 f"{L.name(p.created_by_id)} started" + (f" at meter {p.meter_before:,}" if p.meter_before is not None else "") + f" but has not posted the count.",
                  "/print", URGENT, f"rem:print:{p.id}:2")
 
     # 2. Printed but not counted by the store

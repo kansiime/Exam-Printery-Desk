@@ -322,8 +322,8 @@ def series_workbook(f):
         expected = m["expected"]
         jobs.append([timezone.localtime(p.started_at).strftime("%d %b %Y %H:%M"),
                      timezone.localtime(p.done_at).strftime("%d %b %Y %H:%M") if p.done_at else "Not finished",
-                     LABEL.get(e.level, e.name), e.order_no, p.machine, L.name(p.created_by_id), p.meter_before, p.meter_after or "",
-                     p.meter_pages or 0, expected if expected is not None else "", (p.meter_pages - expected) if expected is not None else "",
+                     LABEL.get(e.level, e.name), e.order_no, p.machine, L.name(p.created_by_id), "" if p.meter_before is None else p.meter_before, p.meter_after or "",
+                     p.meter_pages or 0, expected if expected is not None else "", (p.meter_pages - expected) if expected is not None and p.meter_pages is not None else "",
                      p.qty or 0, p.spoilt, round((p.meter_pages or 0) / (e.sides or 1)), m["per_copy"] or "", m["problem"] or ("OK" if p.done_at else "")])
     b.sheet("Printing jobs", ["Started", "Finished", "Class", "Order", "Copier", "Printer", "Meter before", "Meter after",
                               "Pages printed", "Pages expected", "Extra pages", "Copies printed", "Spoilt sheets", "Sheets of paper",

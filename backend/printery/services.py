@@ -167,8 +167,8 @@ class Ledger:
         issued = sum(p.sheets for p in self.paper)
         used = 0.0
         for p in self.prints:
-            if p.done_at and p.meter_after is not None:
-                used += (p.meter_after - p.meter_before) / (self.exams[p.exam_id].sides or 1) if p.exam_id in self.exams else 0
+            if p.done_at and p.meter_pages is not None:
+                used += p.meter_pages / (self.exams[p.exam_id].sides or 1) if p.exam_id in self.exams else 0
         used += sum(o.meter_after - o.meter_before for o in self.others)
         return {"issued": issued, "used": round(used), "left": round(issued - used)}
 
@@ -314,7 +314,7 @@ def branch_audit(ledger=None):
 
     # 2. Meter continuity: every page must belong to a recorded job
     events = [(p.machine, p.meter_before, p.meter_after, L.exams[p.exam_id].name if p.exam_id in L.exams else "exam")
-              for p in L.prints] + [(o.machine, o.meter_before, o.meter_after, f"Other: {o.description}") for o in L.others]
+              for p in L.prints if p.meter_before is not None] + [(o.machine, o.meter_before, o.meter_after, f"Other: {o.description}") for o in L.others]
     gaps = []
     by_machine = defaultdict(list)
     for ev in events:

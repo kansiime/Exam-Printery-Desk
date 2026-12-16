@@ -212,8 +212,6 @@ class PrintStartSerializer(serializers.ModelSerializer):
         not_closed(data["exam"])
         if PrintRun.objects.filter(exam=data["exam"]).exists():
             raise serializers.ValidationError("This exam has already been started. Cancel the old run first.")
-        if not data.get("photo_before"):
-            raise serializers.ValidationError({"photo_before": "Take a photo of the meter before printing."})
         return check_copier(data)
 
 
@@ -221,16 +219,14 @@ class PrintFinishSerializer(serializers.ModelSerializer):
     class Meta:
         model = PrintRun
         fields = ["qty", "spoilt", "meter_after", "photo_after", "classes"]
-        extra_kwargs = {"qty": {"required": True}, "meter_after": {"required": True}}
+        extra_kwargs = {"qty": {"required": True}, "meter_after": {"required": False}}
 
     def validate(self, data):
         if self.instance.done_at:
             raise serializers.ValidationError("This printing is already posted.")
         not_closed(self.instance.exam)
-        if data["meter_after"] < self.instance.meter_before:
+        if data.get("meter_after") is not None and self.instance.meter_before is not None and data["meter_after"] < self.instance.meter_before:
             raise serializers.ValidationError({"meter_after": f"The reading after can't be lower than before ({self.instance.meter_before:,})."})
-        if not data.get("photo_after"):
-            raise serializers.ValidationError({"photo_after": "Take a photo of the meter after printing."})
         data["classes"] = clean_classes(data.get("classes"), data["qty"], self.instance.exam)
         return data
 

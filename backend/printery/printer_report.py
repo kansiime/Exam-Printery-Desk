@@ -39,7 +39,7 @@ def printer_report(user, start, end, L=None):
         e = L.exams.get(p.exam_id)
         name = e.name if e else "Exam"
         sides = (e.sides or 1) if e else 1
-        done = bool(p.done_at and p.meter_after is not None)
+        done = bool(p.done_at and p.meter_pages is not None)
         meter = p.meter_pages if done else None
         m = meter_check(e, p) if e else {"per_copy": None, "pages": None, "expected": None, "extra": None, "problem": "", "level": ""}
         pages, expected, extra = m["pages"] or 0, m["expected"], m["extra"]
@@ -94,6 +94,8 @@ def printer_report(user, start, end, L=None):
     mine = {("p", p.id) for p in runs} | {("o", o.id) for o in others}
     events = defaultdict(list)
     for p in L.prints:
+        if p.meter_before is None:
+            continue
         e = L.exams.get(p.exam_id)
         events[p.machine].append((p.meter_before, p.meter_after, e.name if e else "Exam", ("p", p.id), p.created_by_id))
     for o in L.others:

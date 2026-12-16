@@ -184,7 +184,7 @@ class PrintRun(Cancellable):
 
     exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="print_runs")
     machine = models.CharField(max_length=60, default="Main copier")
-    meter_before = models.PositiveIntegerField()
+    meter_before = models.PositiveIntegerField(null=True, blank=True, help_text="Optional for now")
     photo_before = models.ImageField(upload_to="meter/%Y/%m/", null=True, blank=True)
     started_at = models.DateTimeField(auto_now_add=True)
     qty = models.PositiveIntegerField(null=True, blank=True)
@@ -197,7 +197,7 @@ class PrintRun(Cancellable):
 
     @property
     def meter_pages(self):
-        if self.meter_after is None:
+        if self.meter_after is None or self.meter_before is None:
             return None
         return self.meter_after - self.meter_before
 

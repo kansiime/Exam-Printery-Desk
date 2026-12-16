@@ -58,7 +58,7 @@ function PrintingPage({ me }: { me: Me }) {
   return (
     <>
       <ErrorNote error={list.error} />
-      <PageHead title="Printing" sub="Order an exam, print each class, then follow it to the store and the schools. Steps: 1. New order (copies for each class) → 2. To print (meter reading and photo before and after) → the store counts the copies." />
+      <PageHead title="Printing" sub="Order an exam, print each class, then follow it to the store and the schools. Steps: 1. New order (copies for each class) → 2. To print (tap Start printing, then post the count) → the store counts the copies." />
       <div className="seg print-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "print"} className={tab === "print" ? "on" : ""} onClick={() => setTab("print")}>
           To print{waiting ? <span className="tabcount">{waiting}</span> : null}</button>
