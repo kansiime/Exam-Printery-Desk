@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
 from accounts import sessions as account_sessions
-from printery import branch_settings, branches, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
+from printery import branch_settings, branches, class_sheet, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
 from printery import views as v
 
 router = DefaultRouter()
@@ -63,6 +63,7 @@ api = [
     path("series-excel/", series.all_series_excel),
     path("series/<int:series_id>/close/", term_close.close_series),
     path("leftover-counts/", term_close.leftover_counts),
+    path("class-sheet/", class_sheet.class_sheet),
     path("printed/", term_printing.printing_report),
     path("printed/excel/", term_printing.printing_excel),
     path("term-dates/", term_printing.term_dates_view),

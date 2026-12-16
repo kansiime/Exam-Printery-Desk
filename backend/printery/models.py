@@ -167,6 +167,7 @@ class Exam(Cancellable):
     closed_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     series = models.ForeignKey(ExamSeries, on_delete=models.PROTECT, null=True, blank=True, related_name="exams")
     level = models.CharField(max_length=2, choices=Level.choices, blank=True)
+    classes = models.JSONField(default=dict, blank=True, help_text="Optional split by class, e.g. {\"P7\": 40, \"P6\": 20}")
     order_no = models.PositiveSmallIntegerField(default=1, help_text="1 for the first order of a term exam, 2, 3… for extra orders")
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False,
                                  help_text="Random code in the QR links on copies, so they don't show the exam's number")
@@ -188,6 +189,7 @@ class PrintRun(Cancellable):
     started_at = models.DateTimeField(auto_now_add=True)
     qty = models.PositiveIntegerField(null=True, blank=True)
     spoilt = models.PositiveIntegerField(default=0, help_text="Spoilt sheets")
+    classes = models.JSONField(default=dict, blank=True, help_text="Optional split by class, e.g. {\"P7\": 40, \"P6\": 20}")
     meter_after = models.PositiveIntegerField(null=True, blank=True)
     photo_after = models.ImageField(upload_to="meter/%Y/%m/", null=True, blank=True)
     done_at = models.DateTimeField(null=True, blank=True)
@@ -217,6 +219,7 @@ class StoreReceipt(Cancellable):
 
     exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="receipts")
     qty = models.PositiveIntegerField()
+    classes = models.JSONField(default=dict, blank=True, help_text="Optional split by class, e.g. {\"P7\": 40, \"P6\": 20}")
     serial_from = models.PositiveIntegerField(null=True, blank=True)
     serial_to = models.PositiveIntegerField(null=True, blank=True)
     history = HistoricalRecords()
@@ -246,6 +249,7 @@ class Issue(Cancellable):
     exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="issues")
     sales = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="issues")
     qty = models.PositiveIntegerField()
+    classes = models.JSONField(default=dict, blank=True, help_text="Optional split by class, e.g. {\"P7\": 40, \"P6\": 20}")
     serials = models.CharField(max_length=500, blank=True)
     # Blind count: the sales person counts what they were given without seeing the store's number.
     # Only a count that matches accepts the copies; a different count is held for the manager.
@@ -265,6 +269,7 @@ class Return(Cancellable):
     exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="returns")
     sales = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="returns")
     qty = models.PositiveIntegerField()
+    classes = models.JSONField(default=dict, blank=True, help_text="Optional split by class, e.g. {\"P7\": 40, \"P6\": 20}")
     serials = models.CharField(max_length=500, blank=True)
     history = HistoricalRecords()
 
@@ -290,6 +295,7 @@ class Visit(Cancellable):
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="visits")
     date = models.DateField()
     copies = models.PositiveIntegerField()
+    classes = models.JSONField(default=dict, blank=True, help_text="Optional split by class, e.g. {\"P7\": 40, \"P6\": 20}")
     price = models.PositiveIntegerField()
     price_reason = models.CharField(max_length=300, blank=True)
     price_status = models.CharField(max_length=10, choices=PriceStatus.choices, default=PriceStatus.OK)

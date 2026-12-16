@@ -652,7 +652,7 @@ def store_summary(request):
         printed = L.print_for(e.id)
         hide = blind and e.series_id in closing
         # (Counted, issued and returned would add up to it, so they are hidden too.)
-        exams.append({"id": e.id, "name": e.name, "numbered": e.numbered, **({"counted": None, "issued": None, "returned": None, "in_store": None}
+        exams.append({"id": e.id, "name": e.name, "numbered": e.numbered, "level": e.level, **({"counted": None, "issued": None, "returned": None, "in_store": None}
                       if hide else {"counted": st["counted"], "issued": st["issued"], "returned": st["returned"], "in_store": st["in_store"]}),
                       "final_count": hide,
                       # Blind count: the store keeper never sees the printer's figure.
@@ -674,7 +674,7 @@ def store_summary(request):
 def field_summary(request):
     L = Ledger()
     st = L.sales_stats(request.user.id)
-    holding = [{"exam": k, "name": L.exams[k].name, "qty": v, "price": L.exams[k].price, "numbered": L.exams[k].numbered}
+    holding = [{"exam": k, "name": L.exams[k].name, "qty": v, "price": L.exams[k].price, "numbered": L.exams[k].numbered, "level": L.exams[k].level}
                for k, v in st["per_exam"].items() if v > 0 and k in L.exams and not L.exams[k].closed_at]
     pending = S.IssueSerializer(Issue.objects.filter(id__in=st["pending_issues"]).select_related("exam", "sales", "created_by"), many=True,
                                 context={"request": request}).data

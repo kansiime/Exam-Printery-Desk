@@ -8,8 +8,9 @@ import { type Me, useData } from "@/lib/session";
 import { DayClosesToConfirm } from "@/components/DayClose";
 import { StoreReportDownload } from "@/components/SalesReport";
 import { RequestMoreCopies } from "@/components/CopyRequests";
+import { ClassSplit, type Split, splitBody } from "@/components/ClassSplit";
 
-type StoreExam = { id: number; name: string; numbered: boolean; counted: number | null; issued: number | null; returned: number | null; in_store: number | null;
+type StoreExam = { id: number; name: string; level: string; numbered: boolean; counted: number | null; issued: number | null; returned: number | null; in_store: number | null;
   final_count?: boolean; to_count: boolean; printed_at: string | null };
 type Closing = { id: number; title: string; exams: { exam: number; label: string; state: "to_count" | "count_again" | "done"; counted_by: string }[] }[];
 type Summary = { printing: { exam: string; started_at: string; printer: string }[]; exams: StoreExam[]; sales: { id: number; name: string; cash_held: number; holding: Record<string, number> }[] };
@@ -116,13 +117,14 @@ function FinalCount({ c, onDone }: { c: Closing[number]; onDone: () => void }) {
 
 function CountTicket({ exam, onDone }: { exam: StoreExam; onDone: () => void }) {
   const { busy, run } = useAction();
+  const [split, setSplit] = useState<Split>({});
   return (
     <div className="ticket">
       <div className="head"><div className="t"><div className="no">PRINTED {when(exam.printed_at).toUpperCase()}</div><h3>{exam.name}</h3></div><Pill cls="p-fold">To count</Pill></div>
       <form className="grid2" onSubmit={async (e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
-        const ok = await run(() => api("receipts", { body: { exam: exam.id, qty: Number(f.get("qty")), serial_from: f.get("from") ? Number(f.get("from")) : null, serial_to: f.get("to") ? Number(f.get("to")) : null } }), "Count confirmed");
+        const ok = await run(() => api("receipts", { body: { exam: exam.id, qty: Number(f.get("qty")), serial_from: f.get("from") ? Number(f.get("from")) : null, serial_to: f.get("to") ? Number(f.get("to")) : null, classes: exam.level ? undefined : splitBody(split) } }), "Count confirmed");
         if (ok) onDone();
       }}>
         <label>Copies folded and counted<input name="qty" type="number" min={0} inputMode="numeric" required placeholder="Count them yourself" /></label>
@@ -130,6 +132,7 @@ function CountTicket({ exam, onDone }: { exam: StoreExam; onDone: () => void }) 
           <label>Lowest serial number<input name="from" type="number" min={0} inputMode="numeric" required placeholder="e.g. 1" /></label>
           <label>Highest serial number<input name="to" type="number" min={0} inputMode="numeric" required placeholder="e.g. 98" /></label>
         </>}
+        {!exam.level && <div className="span2"><ClassSplit value={split} onChange={setSplit} totalName="qty" /></div>}
         <label>&nbsp;<button disabled={busy}><T>Confirm count</T></button></label>
       </form>
     </div>
@@ -138,17 +141,21 @@ function CountTicket({ exam, onDone }: { exam: StoreExam; onDone: () => void }) 
 
 function IssueForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summary["sales"]; onDone: () => void }) {
   const { busy, run } = useAction();
+  const [examId, setExamId] = useState<number | null>(null);
+  const [split, setSplit] = useState<Split>({});
+  const exam = exams.find((e) => e.id === examId) ?? exams[0];
   return (
     <section className="panel"><h3>2. Issue copies to a sales person</h3>
       <form onSubmit={async (e) => {
         e.preventDefault();
         const form = e.currentTarget, f = new FormData(form);
-        const ok = await run(() => api("issues", { body: { exam: Number(f.get("exam")), sales: Number(f.get("sales")), qty: Number(f.get("qty")), serials: f.get("serials") || "" } }), "Copies issued");
-        if (ok) { form.reset(); onDone(); }
+        const ok = await run(() => api("issues", { body: { exam: Number(f.get("exam")), sales: Number(f.get("sales")), qty: Number(f.get("qty")), classes: exam?.level ? undefined : splitBody(split) } }), "Copies issued");
+        if (ok) { form.reset(); setSplit({}); onDone(); }
       }}>
-        <label>Exam<select name="exam" required>{exams.map((e) => <option key={e.id} value={e.id}>{e.name}{e.final_count ? "" : ` (${fmt(e.in_store)} in store)`}</option>)}</select></label>
+        <label>Exam<select name="exam" required value={exam?.id ?? ""} onChange={(e) => { setExamId(Number(e.target.value)); setSplit({}); }}>{exams.map((e) => <option key={e.id} value={e.id}>{e.name}{e.final_count ? "" : ` (${fmt(e.in_store)} in store)`}</option>)}</select></label>
         <label>Sales person<select name="sales" required>{sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Copies<input name="qty" type="number" min={1} inputMode="numeric" required /></label>
+        {exam && !exam.level && <ClassSplit value={split} onChange={setSplit} totalName="qty" />}
         <div><button disabled={busy || !exams.length || !sales.length}><T>Issue copies</T></button></div>
       </form>
     </section>
@@ -157,20 +164,25 @@ function IssueForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summar
 
 function ReturnForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summary["sales"]; onDone: () => void }) {
   const [who, setWho] = useState<number | null>(null);
+  const [examId, setExamId] = useState<number | null>(null);
+  const [split, setSplit] = useState<Split>({});
   const { busy, run } = useAction();
   const person = sales.find((s) => s.id === who) ?? sales[0];
   const held = person ? Object.entries(person.holding).map(([id, q]) => ({ id: Number(id), q, name: exams.find((e) => e.id === Number(id))?.name ?? "Exam" })) : [];
+  const pickedId = held.find((h) => h.id === examId)?.id ?? held[0]?.id;
+  const picked = exams.find((e) => e.id === pickedId);
   return (
     <section className="panel"><h3>3. Receive returns</h3>
       <form onSubmit={async (e) => {
         e.preventDefault();
         const form = e.currentTarget, f = new FormData(form);
-        const ok = await run(() => api("returns", { body: { sales: person!.id, exam: Number(f.get("exam")), qty: Number(f.get("qty")), serials: f.get("serials") || "" } }), "Returns received");
-        if (ok) { form.reset(); onDone(); }
+        const ok = await run(() => api("returns", { body: { sales: person!.id, exam: Number(f.get("exam")), qty: Number(f.get("qty")), classes: picked && !picked.level ? splitBody(split) : undefined } }), "Returns received");
+        if (ok) { form.reset(); setSplit({}); onDone(); }
       }}>
         <label>Sales person<select value={person?.id ?? ""} onChange={(e) => setWho(Number(e.target.value))}>{sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label>Exam<select name="exam" required>{held.map((h) => <option key={h.id} value={h.id}>{h.name} (holding {fmt(h.q)})</option>)}</select></label>
+        <label>Exam<select name="exam" required value={pickedId ?? ""} onChange={(e) => { setExamId(Number(e.target.value)); setSplit({}); }}>{held.map((h) => <option key={h.id} value={h.id}>{h.name} (holding {fmt(h.q)})</option>)}</select></label>
         <label>Copies returned<input name="qty" type="number" min={1} inputMode="numeric" required /></label>
+        {picked && !picked.level && <ClassSplit value={split} onChange={setSplit} totalName="qty" />}
         <div><button disabled={busy || !held.length}><T>Receive returns</T></button></div>
       </form>
     </section>

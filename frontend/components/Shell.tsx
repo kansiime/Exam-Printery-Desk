@@ -25,6 +25,7 @@ const MANAGER: Tab[] = [
     { href: "/owner", label: "Overview", short: "Home", icon: "home" },
     { href: "/owner/series", label: "Term exams", short: "Terms", icon: "inbox" },
     { href: "/owner/printed", label: "Printed per term", short: "Printed", icon: "printer" },
+    { href: "/owner/sheet", label: "What was done", short: "Sheet", icon: "receipt" },
     { href: "/owner/fraud", label: "Fraud checks", short: "Checks", icon: "shield" },
     { href: "/owner/smart", label: "Smart checks", short: "Smart", icon: "spark" },
     { href: "/print", label: "Printing", short: "Print", icon: "printer" },

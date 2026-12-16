@@ -6,8 +6,9 @@ import { api, toForm } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { Me, isBoss, useData } from "@/lib/session";
 import { PrinterReportDownload } from "@/components/SalesReport";
+import { ClassSplit, type Split, splitForm } from "@/components/ClassSplit";
 
-type Exam = { id: number; name: string; ordered_qty: number; pages: number; sides: number; numbered: boolean; note: string; created_at: string; closed_at: string | null };
+type Exam = { id: number; name: string; level: string; classes: Split; ordered_qty: number; pages: number; sides: number; numbered: boolean; note: string; created_at: string; closed_at: string | null };
 type Run = { id: number; exam: number; exam_name: string; machine: string; meter_before: number; meter_after: number | null; qty: number | null; started_at: string; done_at: string | null; by: string; created_by: number | null; photo_before: string | null; photo_after: string | null };
 type Copier = { name: string; busy: { by: string; exam: string; run: number; started_at: string } | null };
 type Other = { id: number; description: string; machine: string; meter_before: number; meter_after: number; created_at: string };
@@ -62,6 +63,7 @@ function CopierSelect({ copiers }: { copiers: Copier[] }) {
 
 function Ticket({ exam, run, me, copiers, onDone }: { exam: Exam; run?: Run; me: Me; copiers: Copier[]; onDone: () => void }) {
   const [photo, setPhoto] = useState<Blob | null>(null);
+  const [split, setSplit] = useState<Split>(exam.classes ?? {});
   const { busy, run: act } = useAction();
   return (
     <div className="ticket">
@@ -96,7 +98,7 @@ function Ticket({ exam, run, me, copiers, onDone }: { exam: Exam; run?: Run; me:
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           if (!photo) return act(async () => { throw new Error("Take a photo of the meter first."); });
-          const ok = await act(() => api(`prints/${run.id}/finish`, { form: toForm({ qty: f.get("qty"), spoilt: f.get("spoilt"), meter_after: f.get("meter_after"), photo_after: photo }) }), "Printed copies posted");
+          const ok = await act(() => api(`prints/${run.id}/finish`, { form: toForm({ qty: f.get("qty"), spoilt: f.get("spoilt"), meter_after: f.get("meter_after"), photo_after: photo, classes: exam.level ? "" : splitForm(split) }) }), "Printed copies posted");
           if (ok) { setPhoto(null); onDone(); }
         }}>
           <div className="banner info" style={{ margin: 0 }}><b>Step 2 of 2: when printing is finished, post the count below.</b> The store can&apos;t fold and count until you do.<br />
@@ -106,6 +108,7 @@ function Ticket({ exam, run, me, copiers, onDone }: { exam: Exam; run?: Run; me:
             <label>Spoilt sheets<input name="spoilt" type="number" min={0} inputMode="numeric" defaultValue={0} /></label>
             <label>Meter reading after<input name="meter_after" type="number" min={0} inputMode="numeric" required /></label>
           </div>
+          {!exam.level && <ClassSplit value={split} onChange={setSplit} totalName="qty" />}
           <PhotoInput id={`pa-${exam.id}`} label="Photo of the meter after" value={photo} onChange={setPhoto} />
           <div><button disabled={busy}><T>Post printed and send to store</T></button></div>
         </form>

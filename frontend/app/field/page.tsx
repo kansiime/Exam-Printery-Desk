@@ -10,8 +10,10 @@ import { RequestMoreCopies } from "@/components/CopyRequests";
 import { SalesReportDownload } from "@/components/SalesReport";
 import { CloseMyDay } from "@/components/DayClose";
 import { ReceiptButton, ReceiptDialog } from "@/components/Receipt";
+import { ClassSplit, type Split, splitForm, splitTotal } from "@/components/ClassSplit";
+import { SchoolPicker } from "@/components/SchoolPicker";
 
-type Holding = { exam: number; name: string; qty: number; price: number; numbered: boolean };
+type Holding = { exam: number; name: string; level: string; qty: number; price: number; numbered: boolean };
 type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; sales_count: number | null; count_tries: number; disputed: boolean };
 type Field = { holding: number; sold: number; cash_held: number; debt: number; momo: number; holding_by_exam: Holding[]; pending_issues: Issue[] };
 type School = { id: number; name: string; district: string };
@@ -96,7 +98,7 @@ function FieldScreen() {
       <CloseMyDay onDone={reload} />
 
       {s && !s.holding_by_exam.length ? <EmptyCard icon="box">You hold no copies right now. Ask the store keeper to issue some, then accept them here to start recording school visits.</EmptyCard> :
-      <VisitForm holding={s?.holding_by_exam ?? []} schools={schools.data ?? []} onSaved={(how, id) => { toast(how === "sent" ? "Visit saved" : "No network. Visit saved on your phone and will send later. Send the receipt once it has gone."); if (id) setReceiptFor(id); reload(); refreshOutbox(); }} />}
+      <VisitForm holding={s?.holding_by_exam ?? []} schools={schools.data ?? []} recent={(visits.data ?? []).map((v) => v.school_name)} onSaved={(how, id) => { toast(how === "sent" ? "Visit saved" : "No network. Visit saved on your phone and will send later. Send the receipt once it has gone."); if (id) setReceiptFor(id); reload(); refreshOutbox(); }} />}
       {receiptFor && <ReceiptDialog kind="sale" id={receiptFor} onClose={() => setReceiptFor(null)} />}
 
       <RequestMoreCopies who="sales" />
@@ -118,7 +120,7 @@ function FieldScreen() {
   );
 }
 
-function VisitForm({ holding, schools, onSaved }: { holding: Holding[]; schools: School[]; onSaved: (how: "sent" | "queued", id?: number) => void }) {
+function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; schools: School[]; recent: string[]; onSaved: (how: "sent" | "queued", id?: number) => void }) {
   const { busy, run } = useAction();
   const [examId, setExamId] = useState<number | "">("");
   const [schoolId, setSchoolId] = useState("");
@@ -128,6 +130,9 @@ function VisitForm({ holding, schools, onSaved }: { holding: Holding[]; schools:
   const [method, setMethod] = useState("cash");
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [newName, setNewName] = useState("");
+  const [split, setSplit] = useState<Split>({});
+  const setCopiesTo = (v: string) => { setCopies(v); if (!paidTouched && exam) setPaid(String(Number(v || 0) * exam.price)); };
   const exam = holding.find((h) => h.exam === examId) ?? holding[0];
   const total = Number(copies || 0) * (exam?.price ?? 0);
   const owes = total - Number(paid || 0);
@@ -138,10 +143,12 @@ function VisitForm({ holding, schools, onSaved }: { holding: Holding[]; schools:
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         if (!exam) return;
+        if (!schoolId) return run(async () => { throw new Error("Find the school first, or add it as a new school."); });
         if (!photo) return run(async () => { throw new Error("Take a photo of the delivery note signed by the school."); });
         const values: Record<string, unknown> = {
           exam: exam.exam, date: f.get("date"), copies, paid, method, momo_id: f.get("momo_id"),
           note_no: f.get("note_no"), serials: f.get("serials"), due: f.get("due"), notes: f.get("notes"),
+          classes: exam.level ? "" : splitForm(split),
         };
         if (schoolId === "__new") {
           Object.assign(values, { "new_school.name": f.get("ns_name"), "new_school.district": f.get("ns_district"), "new_school.contact": f.get("ns_contact"),
@@ -156,24 +163,22 @@ function VisitForm({ holding, schools, onSaved }: { holding: Holding[]; schools:
           how = r.how;
           savedId = r.id;
         });
-        if (ok) { setCopies(""); setPaid("0"); setPaidTouched(false); setPhoto(null); setSchoolId(""); setMethod("cash"); setFormKey((k) => k + 1); onSaved(how, savedId); }
+        if (ok) { setCopies(""); setPaid("0"); setPaidTouched(false); setPhoto(null); setSchoolId(""); setNewName(""); setSplit({}); setMethod("cash"); setFormKey((k) => k + 1); onSaved(how, savedId); }
       }}>
         <div className="grid2">
-          <label>Exam<select value={exam?.exam ?? ""} onChange={(e) => setExamId(Number(e.target.value))} required>
+          <label>Exam<select value={exam?.exam ?? ""} onChange={(e) => { setExamId(Number(e.target.value)); setSplit({}); }} required>
             {holding.length ? holding.map((h) => <option key={h.exam} value={h.exam}>{h.name} ({fmt(h.qty)} with you)</option>) : <option value="">You hold no copies</option>}
           </select></label>
           <label>Date<input name="date" type="date" required defaultValue={today()} /></label>
         </div>
-        <label>School<select value={schoolId} onChange={(e) => setSchoolId(e.target.value)} required>
-          <option value="">Choose the school…</option>
-          {schools.map((s) => <option key={s.id} value={s.id}>{s.name}{s.district ? " · " + s.district : ""}</option>)}
-          <option value="__new">+ Add a new school</option>
-        </select></label>
+        <div className="field-label">School
+          <SchoolPicker schools={schools} recent={recent} value={schoolId} onChange={(v, typed) => { setSchoolId(v); if (typed !== undefined) setNewName(typed); }} />
+        </div>
         {schoolId === "__new" && (
           <div className="panel" style={{ background: "var(--paper)" }}>
-            <p className="mini">Check the list first so the same school isn&apos;t added twice.</p>
+            <p className="mini">Next time, just type its name in the school search to find it.</p>
             <div className="grid2">
-              <label>School name<input name="ns_name" required placeholder="e.g. St. Mary's SS Kisubi" /></label>
+              <label>School name<input name="ns_name" required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. St. Mary's SS Kisubi" /></label>
               <label>District<input name="ns_district" placeholder="e.g. Wakiso" /></label>
             </div>
             <div className="grid3">
@@ -184,13 +189,11 @@ function VisitForm({ holding, schools, onSaved }: { holding: Holding[]; schools:
           </div>
         )}
         <div className="grid3">
-          <label>Copies sold<input type="number" min={1} inputMode="numeric" required value={copies} onChange={(e) => {
-            setCopies(e.target.value);
-            if (!paidTouched && exam) setPaid(String(Number(e.target.value || 0) * exam.price));
-          }} />{!!Number(copies) && exam && <span className="topay">Amount to pay: UGX {fmt(Number(copies) * exam.price)}</span>}</label>
+          <label>Copies sold<input type="number" min={1} inputMode="numeric" required value={copies} onChange={(e) => setCopiesTo(e.target.value)} />{!!Number(copies) && exam && <span className="topay">Amount to pay: UGX {fmt(Number(copies) * exam.price)}</span>}</label>
           <label>Price per copy (UGX)<input value={exam ? fmt(exam.price) : ""} readOnly aria-readonly="true" tabIndex={-1} style={{ background: "var(--surface)", color: "var(--muted)" }} /><span className="mini">Set by the owner</span></label>
           <label>Paid now (UGX)<input type="number" min={0} inputMode="numeric" required value={paid} onChange={(e) => { setPaid(e.target.value); setPaidTouched(true); }} /><span className="mini">Change it only if the school pays part</span></label>
         </div>
+        {exam && !exam.level && <ClassSplit value={split} what="copies sold" onChange={(v) => { setSplit(v); const n = splitTotal(v); if (n) setCopiesTo(String(n)); }} />}
         {exam?.numbered && <label>Serial numbers given to this school<input name="serials" required placeholder="e.g. 001-030" /></label>}
         <div className="grid2">
           <label>Paid by<select value={method} onChange={(e) => setMethod(e.target.value)}><option value="cash">Cash</option><option value="momo">Mobile money (to business number)</option><option value="unpaid">Not paid yet</option></select></label>

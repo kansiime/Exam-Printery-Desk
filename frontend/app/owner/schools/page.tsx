@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
+import { Icon } from "@/components/icons";
 import { EmptyCard, ErrorNote, PageHead, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmt } from "@/lib/format";
@@ -17,12 +18,14 @@ function Schools() {
   const schools = useData<School[]>("schools");
   const [q, setQ] = useState("");
   const list = schools.data ?? [];
-  const shown = list.filter((s) => (s.name + " " + s.district).toLowerCase().includes(q.trim().toLowerCase()));
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = list.filter((s) => words.every((w) => (s.name + " " + s.district + " " + s.contact + " " + s.phone).toLowerCase().includes(w)));
   return (
     <>
       <ErrorNote error={schools.error} />
       <PageHead title="Schools" sub="Sales people pick schools from this list. Keep candidate numbers and phone numbers up to date: the phone receives the delivery confirmation SMS." />
-      {list.length > 6 && <label>Find a school<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or district" /></label>}
+      {!!list.length && <label className="spick-search big"><Icon name="search" size={18} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${list.length} school${list.length === 1 ? "" : "s"} by name or district`} aria-label="Find a school" autoFocus /></label>}
+      {!!q.trim() && <p className="mini" style={{ margin: 0 }}>{shown.length} of {list.length} schools</p>}
       {shown.length ? shown.map((s) => <SchoolRow key={s.id} school={s} all={list} onSaved={schools.reload} />)
         : <EmptyCard icon="school">{list.length ? "No school matches that search." : "No schools yet. Sales people add them when they record their first visit."}</EmptyCard>}
     </>

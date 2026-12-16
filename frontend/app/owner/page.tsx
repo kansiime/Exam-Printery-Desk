@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
+import { ClassSplit, type Split, splitBody } from "@/components/ClassSplit";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, Disclosure, ErrorNote, Findings, GiveResetCode, Kpi, PageHead, Pill, T, useAction } from "@/components/ui";
 import { CopyRequestsInbox } from "@/components/CopyRequests";
@@ -143,15 +145,16 @@ function NewOrder({ onDone }: { onDone: () => void }) {
   const { busy, run } = useAction();
   const settings = useData<{ other_price: number | null }[]>("settings");
   const price = settings.data?.length === 1 ? settings.data[0].other_price : null;
+  const [split, setSplit] = useState<Split>({});
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("exams", { body: {
         name: f.get("name"), ordered_qty: Number(f.get("qty")),
-        numbered: false, note: f.get("note") || "", exam_date: f.get("exam_date") || null,
+        classes: splitBody(split), numbered: false, note: f.get("note") || "", exam_date: f.get("exam_date") || null,
       } }), "Print order placed");
-      if (ok) { form.reset(); onDone(); }
+      if (ok) { form.reset(); setSplit({}); onDone(); }
     }}>
       <label>Exam<input name="name" required placeholder="e.g. S.4 Mock Term 3 – Mathematics" /></label>
       {settings.data && (price
@@ -162,6 +165,7 @@ function NewOrder({ onDone }: { onDone: () => void }) {
         <label>Copies to print<input name="qty" type="number" min={1} inputMode="numeric" required placeholder="100" /></label>
         <label>Exam date<input name="exam_date" type="date" /></label>
       </div>
+      <ClassSplit value={split} onChange={setSplit} totalName="qty" />
       <label>Note (optional)<input name="note" placeholder="e.g. A4, staple top left" /></label>
       <div><button disabled={busy || !price}><T>Place order</T></button></div>
     </form>
