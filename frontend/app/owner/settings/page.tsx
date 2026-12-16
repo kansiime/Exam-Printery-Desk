@@ -32,7 +32,47 @@ function Settings({ me }: { me: Me }) {
         <PriceCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
         <SmartLimitsCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
       </div>)}
+      {isAdmin(me) && <StartFresh />}
     </>
+  );
+}
+
+function StartFresh() {
+  const { busy, run } = useAction();
+  const [open, setOpen] = useState(false);
+  const [backup, setBackup] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [password, setPassword] = useState("");
+  const [done, setDone] = useState<number | null>(null);
+  return (
+    <section className="block danger-zone">
+      <div className="sectiontitle"><h2>Start fresh</h2></div>
+      <p className="mini" style={{ marginTop: 0 }}>
+        Deletes <b>every record</b> in all branches: exams and term exams, printing, store counts, issues and returns, schools, sales,
+        payments, cash, expenses, checks, notifications, weekly reports, photos and their change history.
+        <br />Kept: <b>users</b> (and their passwords), <b>branches</b>, <b>Settings</b> (prices, smart check limits) and <b>term dates</b>.
+        This can&apos;t be undone.
+      </p>
+      {done !== null ? <p className="banner info" style={{ margin: 0 }}>Done. {done.toLocaleString("en-US")} records deleted. Users, branches and settings were kept.</p>
+        : !open ? <div><button type="button" className="danger" onClick={() => setOpen(true)}>Delete all records…</button></div>
+        : <form onSubmit={async (e) => {
+            e.preventDefault();
+            let total = 0;
+            const ok = await run(async () => { total = (await api<{ total: number }>("start-fresh", { body: { backup, confirm, password } })).total; }, "All records deleted");
+            if (ok) { setDone(total); setPassword(""); setConfirm(""); }
+          }}>
+            <label className="check"><input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
+              <span>I made a backup first (in Neon: Branches → Create branch), so I can get the records back if I need them.</span></label>
+            <div className="grid2">
+              <label>Type DELETE to confirm<input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" autoComplete="off" /></label>
+              <label>Your password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+            </div>
+            <div className="row">
+              <button className="danger-solid" disabled={busy || !backup || confirm.trim() !== "DELETE" || !password}>Delete all records</button>
+              <button type="button" className="ghost" onClick={() => { setOpen(false); setConfirm(""); setPassword(""); setBackup(false); }}>Cancel</button>
+            </div>
+          </form>}
+    </section>
   );
 }
 

@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
 from accounts import sessions as account_sessions
-from printery import branch_settings, branches, class_sheet, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
+from printery import branch_settings, branches, class_sheet, clean, copy_requests, extras, history, manager_report, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
 from printery import views as v
 
 router = DefaultRouter()
@@ -73,6 +73,7 @@ api = [
     path("printer-report/", printer_report.printer_report_file),
     path("manager-report/", manager_report.manager_report_file),
     path("settings/", branch_settings.branch_settings),
+    path("start-fresh/", clean.start_fresh),
     path("copiers/", branch_settings.copier_list),
     path("weekly-reports/", weekly.weekly_reports),
     path("weekly-reports/send-now/", weekly.weekly_send_now),

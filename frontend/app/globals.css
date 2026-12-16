@@ -715,3 +715,8 @@ button.seller.on { border-color: var(--accent); background: var(--accent-soft); 
 .class-pane-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .class-pane-head h3 { margin: 0; }
 .sheet-table.three td:nth-last-child(4) { text-align: left; }
+
+.danger-zone { border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line)); border-radius: var(--radius); padding: 16px; background: var(--surface); }
+.danger-zone h2 { color: var(--bad); }
+button.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
+button.danger-solid:disabled { opacity: .5; }
