@@ -692,3 +692,15 @@ ol.sheet-steps .mini { display: block; }
   ol.sheet-steps li { break-inside: avoid; }
   .sheet ~ *, main > .pagehead p { display: none; }
 }
+
+.sellers { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+button.seller { display: grid; gap: 8px; text-align: left; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px; min-height: 0; box-shadow: none; font-weight: 400; }
+button.seller:hover { border-color: var(--accent); }
+button.seller.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent) inset; }
+.sl-head, .sl-money { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sl-money b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.sl-money .owes { color: var(--bad); font-size: .85rem; font-weight: 600; }
+.sl-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: .85rem; color: var(--muted); }
+.sl-figs b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.chipx { min-height: 0; padding: 4px 10px; font-size: .8rem; margin-left: 8px; vertical-align: middle; }
+@media print { button.seller { break-inside: avoid; } }

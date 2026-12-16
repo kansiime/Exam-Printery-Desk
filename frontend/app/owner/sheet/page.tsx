@@ -10,11 +10,12 @@ import { useData } from "@/lib/session";
 type Fig = { ordered: number; printed: number; counted: number; issued: number; returned: number; sold: number; in_store: number; with_sales: number; value: number };
 type Sale = { date: string; school: string; sales: string; exam: string; classes: string; copies: number; price: number; amount: number;
   paid_now: number; paid_later: number; owes: number; method: string; note_no: string; discount: string };
+type Seller = { name: string; issued: number; returned: number; sold: number; holding: number; visits: number; amount: number; paid: number; owes: number; classes: string };
 type SaleTotal = { copies: number; amount: number; paid_now: number; paid_later: number; owes: number };
 type Row = Fig & { level: string; label: string };
 type Step = { at: string; who: string; what: string; qty: number; exam: string; classes: string; extra: string };
 type Sheet = { choices: { series: { key: string; title: string }[]; exams: { key: string; title: string }[] }; key: string;
-  title: string; subtitle: string; rows: Row[]; totals: Fig | null; steps: Step[]; sales: Sale[]; sales_total: SaleTotal };
+  title: string; subtitle: string; rows: Row[]; totals: Fig | null; steps: Step[]; sales: Sale[]; sales_total: SaleTotal; by_seller: Seller[] };
 
 const COLS: [keyof Fig, string][] = [["ordered", "Ordered"], ["printed", "Printed"], ["counted", "Counted"], ["issued", "Issued"],
   ["returned", "Returned"], ["sold", "Sold"], ["in_store", "In store"], ["with_sales", "With sales"], ["value", "Sales value"]];
@@ -27,12 +28,16 @@ export default function SheetPage() {
 
 function WhatWasDone() {
   const [pick, setPick] = useState("");
+  const [who, setWho] = useState("");
   const d = useData<Sheet>(`class-sheet${pick ? `?${pick}` : ""}`);
   const s = d.data;
   const t = s?.totals;
   const toast = useToast();
   const file = (pdf: boolean) => s && download(`class-sheet/excel/?${s.key}${pdf ? "&file=pdf" : ""}`, `what-was-done.${pdf ? "pdf" : "xlsx"}`).catch((e) => toast(e.message));
   const manyExams = !!s?.sales.some((x) => x.exam);
+  const shown = (s?.sales ?? []).filter((x) => !who || x.sales === who);
+  const tot = who ? (() => { const p = s!.by_seller.find((x) => x.name === who)!; return { copies: p.sold, amount: p.amount, paid: p.paid, owes: p.owes }; })()
+    : s ? { copies: s.sales_total.copies, amount: s.sales_total.amount, paid: s.sales_total.paid_now + s.sales_total.paid_later, owes: s.sales_total.owes } : null;
   return (
     <>
       <ErrorNote error={d.error} />
@@ -41,7 +46,7 @@ function WhatWasDone() {
       {s?.key && <>
         <div className="sheet-bar noprint">
           <label className="grow">Exam
-            <select value={s.key} onChange={(e) => setPick(e.target.value)}>
+            <select value={s.key} onChange={(e) => { setPick(e.target.value); setWho(""); }}>
               {!!s.choices.series.length && <optgroup label="Term exams">{s.choices.series.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</optgroup>}
               {!!s.choices.exams.length && <optgroup label="Other exams">{s.choices.exams.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</optgroup>}
             </select>
@@ -81,12 +86,31 @@ function WhatWasDone() {
           ) : <p className="mini">Nothing recorded yet.</p>}
           {s.rows.some((r) => r.level === "-") && <p className="mini">“Not split by class” holds numbers entered without the optional Baby to P.7 split.</p>}
 
-          <h3>What was sold</h3>
-          {s.sales.length ? (
+          {!!s.by_seller.length && <>
+            <h3>By sales person</h3>
+            <div className="sellers">
+              {s.by_seller.map((p) => (
+                <button type="button" key={p.name} className={`seller ${who === p.name ? "on" : ""}`} aria-pressed={who === p.name}
+                  onClick={() => setWho(who === p.name ? "" : p.name)}>
+                  <span className="sl-head"><b>{p.name}</b><span className="mini">{p.visits} sale{p.visits === 1 ? "" : "s"}</span></span>
+                  <span className="sl-money"><b>{ugx(p.amount)}</b><span className={p.owes > 0 ? "owes" : "mini"}>{p.owes > 0 ? `${ugx(p.owes)} owed` : "all paid"}</span></span>
+                  <span className="sl-figs">
+                    <span>Got <b>{fmt(p.issued)}</b></span><span>Sold <b>{fmt(p.sold)}</b></span>
+                    <span>Returned <b>{fmt(p.returned)}</b></span><span>Holding <b>{fmt(p.holding)}</b></span>
+                  </span>
+                  {p.classes && <span className="mini">{p.classes}</span>}
+                </button>
+              ))}
+            </div>
+            <p className="mini noprint">Tap a person to see only their sales below. Their own sheet is in the Excel download.</p>
+          </>}
+
+          <h3>What was sold{who && <> by {who} <button type="button" className="ghost chipx noprint" onClick={() => setWho("")}>Show everyone</button></>}</h3>
+          {shown.length ? (
             <div className="sheet-scroll"><table className="sheet-table sales">
               <thead><tr><th>Date</th><th>School</th><th>Sold by</th>{manyExams && <th>Exam</th>}<th>Classes</th><th>Copies</th><th>Amount</th><th>Paid</th><th>Still owed</th></tr></thead>
               <tbody>
-                {s.sales.map((x, i) => (
+                {shown.map((x, i) => (
                   <tr key={i}>
                     <td>{when(x.date)}</td><th>{x.school}</th><td>{x.sales}</td>{manyExams && <td>{x.exam}</td>}
                     <td className="cls">{x.classes}</td><td>{fmt(x.copies)}</td>
@@ -96,11 +120,11 @@ function WhatWasDone() {
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><th>Total</th><td colSpan={manyExams ? 4 : 3}>{s.sales.length} sale{s.sales.length === 1 ? "" : "s"}</td><td>{fmt(s.sales_total.copies)}</td>
-                <td>{fmt(s.sales_total.amount)}</td><td>{fmt(s.sales_total.paid_now + s.sales_total.paid_later)}</td><td>{fmt(s.sales_total.owes)}</td></tr></tfoot>
+              {tot && <tfoot><tr><th>Total</th><td colSpan={manyExams ? 4 : 3}>{shown.length} sale{shown.length === 1 ? "" : "s"}</td><td>{fmt(tot.copies)}</td>
+                <td>{fmt(tot.amount)}</td><td>{fmt(tot.paid)}</td><td>{fmt(tot.owes)}</td></tr></tfoot>}
             </table></div>
           ) : <p className="mini">Nothing sold yet.</p>}
-          {!!s.sales.length && <p className="mini">Sales worth {ugx(s.sales_total.amount)}, {ugx(s.sales_total.paid_now + s.sales_total.paid_later)} paid, {ugx(s.sales_total.owes)} still owed. Amounts in UGX.</p>}
+          {!!shown.length && tot && <p className="mini">Sales worth {ugx(tot.amount)}, {ugx(tot.paid)} paid, {ugx(tot.owes)} still owed. Amounts in UGX.</p>}
 
           <h3>Step by step</h3>
           {s.steps.length ? (

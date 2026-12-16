@@ -85,8 +85,16 @@ def test_sales_list_and_excel(api, team):
     from io import BytesIO
     from openpyxl import load_workbook
     wb = load_workbook(BytesIO(r.content))
-    assert wb.sheetnames == ["By class", "Sales", "Step by step"]
+    assert wb.sheetnames == ["By class", "Sales", "By sales person", "Sales - Musa", "Step by step"]
+    assert [c.value for c in wb["Sales - Musa"][3]][:2] == ["Date", "School"]
     assert any("Kisubi PS" in str(c.value) for row in wb["Sales"].iter_rows() for c in row)
     pdf = api["owner"].get(f"/api/class-sheet/excel/?exam={exam['id']}&file=pdf")
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
     assert api["sales"].get(f"/api/class-sheet/excel/?exam={exam['id']}").status_code == 403
+
+
+def test_each_sales_person_has_their_own_lines(api, team):
+    exam = flow_with_classes(api, team)
+    d = api["owner"].get(f"/api/class-sheet/?exam={exam['id']}").data
+    assert d["by_seller"] == [{"name": "Musa", "issued": 50, "returned": 5, "sold": 25, "amount": 25000, "paid": 25000, "owes": 0,
+                               "visits": 1, "holding": 20, "classes": "P.7 25"}]

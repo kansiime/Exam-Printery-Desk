@@ -35,6 +35,8 @@ def sheet_for(exams, title, subtitle=""):
     table = defaultdict(lambda: dict.fromkeys(STAGES, 0))
     steps = []
     sales = []
+    sellers = defaultdict(lambda: {"issued": 0, "returned": 0, "sold": 0, "amount": 0, "paid": 0, "owes": 0, "visits": 0,
+                                   "classes": defaultdict(int)})
 
     def put(stage, exam, total, classes):
         total = total or 0
@@ -68,11 +70,13 @@ def sheet_for(exams, title, subtitle=""):
     for x in Issue.objects.filter(exam_id__in=ids).select_related("created_by", "sales"):
         e = by_id[x.exam_id]
         put("issued", e, x.qty, x.classes)
+        sellers[x.sales.display_name]["issued"] += x.qty
         step(x.created_at, _who(x), f"Issued to {x.sales.display_name}", x.qty, e, x.classes,
              "accepted" if x.accepted_at else "waiting for their count")
     for x in Return.objects.filter(exam_id__in=ids).select_related("created_by", "sales"):
         e = by_id[x.exam_id]
         put("returned", e, x.qty, x.classes)
+        sellers[x.sales.display_name]["returned"] += x.qty
         step(x.created_at, _who(x), f"Returned by {x.sales.display_name}", x.qty, e, x.classes)
     for v in Visit.objects.filter(exam_id__in=ids).select_related("sales", "school").prefetch_related("payments"):
         e = by_id[v.exam_id]
@@ -84,6 +88,17 @@ def sheet_for(exams, title, subtitle=""):
         put("value", e, amount, {c: n * price for c, n in (v.classes or {}).items()})
         step(v.created_at, v.sales.display_name, f"Sold to {v.school.name}", v.copies, e, v.classes,
              f"UGX {amount:,}, paid {v.paid + paid_later:,}")
+        who = sellers[v.sales.display_name]
+        who["sold"] += v.copies
+        who["amount"] += amount
+        who["paid"] += v.paid + paid_later
+        who["owes"] += amount - v.paid - paid_later
+        who["visits"] += 1
+        if e.level:
+            who["classes"][e.level] += v.copies
+        else:
+            for c, n in (v.classes or {}).items():
+                who["classes"][c] += n
         sales.append({"date": v.date.isoformat(), "school": v.school.name, "sales": v.sales.display_name,
                       "exam": e.name if len(exams) > 1 else "",
                       "classes": LABEL[e.level] if e.level else (_split_text(v.classes or {}) or "Not split"),
@@ -104,8 +119,13 @@ def sheet_for(exams, title, subtitle=""):
     sales_total = {k: sum(x[k] for x in sales) for k in ("copies", "amount", "paid_now", "paid_later", "owes")}
     for s in steps:
         s["at"] = timezone.localtime(s["at"]).isoformat()
+    by_seller = []
+    for name, x in sorted(sellers.items(), key=lambda kv: (-kv[1]["amount"], kv[0])):
+        split = dict(x.pop("classes"))
+        by_seller.append({"name": name, **x, "holding": x["issued"] - x["returned"] - x["sold"],
+                          "classes": _split_text(split) if split else ""})
     return {"title": title, "subtitle": subtitle, "rows": rows, "totals": totals, "steps": steps,
-            "sales": sales, "sales_total": sales_total}
+            "sales": sales, "sales_total": sales_total, "by_seller": by_seller}
 
 
 def choices():
@@ -155,6 +175,26 @@ def class_sheet_excel(request):
             [[date.fromisoformat(x["date"]).strftime("%d %b %Y"), x["school"], x["sales"]] + ([x["exam"]] if many else []) +
              [x["classes"], x["copies"], x["price"], x["amount"], x["paid_now"], x["paid_later"], x["owes"], x["method"], x["note_no"]]
              for x in d["sales"]], total=True, note="Every sale: which date, which school, which classes and the amount")
+    if d["by_seller"]:
+        b.sheet("By sales person", ["Sales person", "Copies issued", "Returned", "Sold", "Still holding", "Schools visited",
+                                    "Amount (UGX)", "Paid", "Still owed", "Sold by class"],
+                [[x["name"], x["issued"], x["returned"], x["sold"], x["holding"], x["visits"], x["amount"], x["paid"], x["owes"], x["classes"]]
+                 for x in d["by_seller"]], total=True, note="Each sales person: what they got from the store, sold, collected and still owe")
+    used = {"By class", "Sales", "By sales person", "Step by step"}
+    for x in d["by_seller"]:
+        mine = [y for y in d["sales"] if y["sales"] == x["name"]]
+        title = f"Sales - {x['name']}"[:31]
+        n = 2
+        while title in used:  # two people with the same name
+            title = f"Sales - {x['name']}"[:28] + f" {n}"
+            n += 1
+        used.add(title)
+        b.sheet(title, ["Date", "School"] + (["Exam"] if many else []) +
+                ["Classes", "Copies", "Price", "Amount (UGX)", "Paid at the visit", "Paid later", "Still owed", "Paid by", "Delivery note"],
+                [[date.fromisoformat(y["date"]).strftime("%d %b %Y"), y["school"]] + ([y["exam"]] if many else []) +
+                 [y["classes"], y["copies"], y["price"], y["amount"], y["paid_now"], y["paid_later"], y["owes"], y["method"], y["note_no"]]
+                 for y in mine], total=True,
+                note=f"{x['name']}: issued {x['issued']:,}, returned {x['returned']:,}, sold {x['sold']:,}, still holding {x['holding']:,} copies")
     many = any(x["exam"] for x in d["steps"])
     b.sheet("Step by step", ["When", "What", "Copies"] + (["Exam"] if many else []) + ["Classes", "By", "Details"],
             [[datetime.fromisoformat(x["at"]).strftime("%d %b %Y %H:%M"), x["what"], x["qty"]] + ([x["exam"]] if many else []) +
