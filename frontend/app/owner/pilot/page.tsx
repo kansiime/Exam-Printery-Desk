@@ -15,7 +15,7 @@ const DAYS: { day: string; tasks: string[] }[] = [
     "Each evening: sales people close their day, store keeper confirms", "Cash goes to the store keeper, then to you; confirm it in the app"] },
   { day: "Day 5: check everything", tasks: ["Compare paper and system figures below for the exam", "Call 3 schools from Fraud checks and record what they say",
     "Do one surprise stock count", "Read the problems and ideas your team sent", "Download the Excel report and check it"] },
-  { day: "After the pilot", tasks: ["Fix or ask about anything that didn't match", "Decide on: cloud photo storage, paid plan, SMS", "Stop the paper copy once figures match for a full batch"] },
+  { day: "After the pilot", tasks: ["Fix or ask about anything that didn't match", "Decide on: paid plan, SMS", "Stop the paper copy once figures match for a full batch"] },
 ];
 
 type Fig = { key: string; label: string; system: number };
