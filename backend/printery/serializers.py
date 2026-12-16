@@ -185,6 +185,11 @@ def check_copier(data):
     exam = data.get("exam")
     branch_id = getattr(exam, "branch_id", None)
     listed = BS.copiers(branch_id)
+    if not data.get("machine"):
+        # Copiers are no longer chosen on the screen: the job is put on the branch's (first) copier,
+        # and jobs may overlap, so there is no "busy" check.
+        data["machine"] = listed[0]
+        return data
     name = BS.copier_name(data.get("machine"), branch_id) if data.get("machine") else (listed[0] if len(listed) == 1 else None)
     if not name:
         raise serializers.ValidationError({"machine": "Pick a copier from the list. The manager adds copiers in Settings."})

@@ -53,3 +53,15 @@ def test_two_printers_cannot_use_one_copier_at_once(api, john):
     post(api["printer"], f"/api/prints/{run['id']}/finish/", {"qty": 100, "spoilt": 0, "meter_after": 1800, "photo_after": photo()}, fmt="multipart")
     assert john.post("/api/other-prints/", {"description": "Letters", "machine": "Main copier", "meter_before": 1800, "meter_after": 1805,
                                             "photo_before": photo(), "photo_after": photo()}, format="multipart").status_code == 201
+
+
+def test_no_copier_chosen_goes_on_the_branch_copier_and_jobs_may_overlap(api, team):
+    from printery.tests.test_flow import photo, post
+    a = post(api["owner"], "/api/exams/", {"name": "Mock A", "ordered_qty": 10, "price": 1000})
+    b = post(api["owner"], "/api/exams/", {"name": "Mock B", "ordered_qty": 10, "price": 1000})
+    r1 = post(api["printer"], "/api/prints/", {"exam": a["id"], "meter_before": 10, "photo_before": photo()}, fmt="multipart")
+    r2 = post(api["printer"], "/api/prints/", {"exam": b["id"], "meter_before": 10, "photo_before": photo()}, fmt="multipart")
+    assert r1["machine"] == r2["machine"] == "Main copier"
+    o = post(api["printer"], "/api/other-prints/", {"description": "Receipts", "meter_before": 1, "meter_after": 5,
+                                                    "photo_before": photo(), "photo_after": photo()}, fmt="multipart")
+    assert o["machine"] == "Main copier"

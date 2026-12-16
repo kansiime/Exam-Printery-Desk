@@ -30,7 +30,6 @@ function Settings({ me }: { me: Me }) {
         : "Your branch's prices per copy. Orders then only ask how many copies to print."} />
       {rows.map((r) => <div key={r.branch ?? 0}>
         <PriceCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
-        <CopierCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
         <SmartLimitsCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
       </div>)}
     </>
@@ -75,43 +74,6 @@ function PriceCard({ r, showBranch, onSaved }: { r: Row; showBranch: boolean; on
 
 const PRICE_KEYS = ["bot_lower", "bot_upper", "mot_lower", "mot_upper", "eot_lower", "eot_upper", "oth_lower", "oth_upper", "other_price"];
 const pricesOnly = (p: Prices) => Object.fromEntries(PRICE_KEYS.map((k) => [k, p[k as keyof Prices] ?? null]));
-
-function CopierCard({ r, showBranch, onSaved }: { r: Row; showBranch: boolean; onSaved: () => void }) {
-  const { busy, run } = useAction();
-  const [names, setNames] = useState<string[]>(r.copiers?.length ? r.copiers : ["Main copier"]);
-  const [add, setAdd] = useState("");
-  const save = (list: string[]) => run(() => api("settings", { method: "PATCH", body: { branch: r.branch, copiers: list } }), "Copiers saved")
-    .then((ok) => { if (ok) { setNames(list); onSaved(); } });
-  return (
-    <section className="block">
-      <div className="sectiontitle"><h2>Copiers{showBranch && r.branch_name ? `: ${r.branch_name}` : ""}</h2></div>
-      <p className="mini" style={{ marginTop: 0 }}>
-        Printers pick their copier from this list when they start a job. A copier runs one job at a time: while one printer
-        is printing on it, the others must use another copier or wait until the count is posted, so meter readings never overlap.
-      </p>
-      <div className="classgrid"><table>
-        <thead><tr><th>Copier</th><th></th></tr></thead>
-        <tbody>{names.map((n) => (
-          <tr key={n}><td><b>{n}</b></td>
-            <td style={{ textAlign: "right" }}>{names.length > 1 &&
-              <button type="button" className="ghost" disabled={busy} onClick={() => save(names.filter((x) => x !== n))}>Remove</button>}</td></tr>
-        ))}</tbody>
-      </table></div>
-      <form onSubmit={async (e) => {
-        e.preventDefault();
-        const v = add.trim().replace(/\s+/g, " ");
-        if (!v) return;
-        await save([...names, v]);
-        setAdd("");
-      }}>
-        <div className="grid2">
-          <label>Add a copier<input value={add} onChange={(e) => setAdd(e.target.value)} placeholder="e.g. Copier 2 (Kyocera)" maxLength={60} /></label>
-        </div>
-        <div><button disabled={busy || !add.trim()}>Add copier</button></div>
-      </form>
-    </section>
-  );
-}
 
 const GROUPS: [string, string][] = [["general", "Scores"], ["sales", "Sales"], ["cash", "Cash"], ["store", "Store, printing and expenses"], ["debts", "Debt prediction"]];
 
