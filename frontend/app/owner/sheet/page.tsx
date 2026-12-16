@@ -11,11 +11,12 @@ type Fig = { ordered: number; printed: number; counted: number; issued: number; 
 type Sale = { date: string; school: string; sales: string; exam: string; classes: string; copies: number; price: number; amount: number;
   paid_now: number; paid_later: number; owes: number; method: string; note_no: string; discount: string };
 type Seller = { name: string; issued: number; returned: number; sold: number; holding: number; visits: number; amount: number; paid: number; owes: number; classes: string };
+type SchoolSum = { name: string; visits: number; copies: number; amount: number; paid: number; owes: number; sellers: string; first: string; last: string; classes: string };
 type SaleTotal = { copies: number; amount: number; paid_now: number; paid_later: number; owes: number };
 type Row = Fig & { level: string; label: string };
 type Step = { at: string; who: string; what: string; qty: number; exam: string; classes: string; extra: string };
 type Sheet = { choices: { series: { key: string; title: string }[]; exams: { key: string; title: string }[] }; key: string;
-  title: string; subtitle: string; rows: Row[]; totals: Fig | null; steps: Step[]; sales: Sale[]; sales_total: SaleTotal; by_seller: Seller[] };
+  title: string; subtitle: string; rows: Row[]; totals: Fig | null; steps: Step[]; sales: Sale[]; sales_total: SaleTotal; by_seller: Seller[]; by_school: SchoolSum[] };
 
 const COLS: [keyof Fig, string][] = [["ordered", "Ordered"], ["printed", "Printed"], ["counted", "Counted"], ["issued", "Issued"],
   ["returned", "Returned"], ["sold", "Sold"], ["in_store", "In store"], ["with_sales", "With sales"], ["value", "Sales value"]];
@@ -29,15 +30,16 @@ export default function SheetPage() {
 function WhatWasDone() {
   const [pick, setPick] = useState("");
   const [who, setWho] = useState("");
+  const [school, setSchool] = useState("");
   const d = useData<Sheet>(`class-sheet${pick ? `?${pick}` : ""}`);
   const s = d.data;
   const t = s?.totals;
   const toast = useToast();
   const file = (pdf: boolean) => s && download(`class-sheet/excel/?${s.key}${pdf ? "&file=pdf" : ""}`, `what-was-done.${pdf ? "pdf" : "xlsx"}`).catch((e) => toast(e.message));
   const manyExams = !!s?.sales.some((x) => x.exam);
-  const shown = (s?.sales ?? []).filter((x) => !who || x.sales === who);
-  const tot = who ? (() => { const p = s!.by_seller.find((x) => x.name === who)!; return { copies: p.sold, amount: p.amount, paid: p.paid, owes: p.owes }; })()
-    : s ? { copies: s.sales_total.copies, amount: s.sales_total.amount, paid: s.sales_total.paid_now + s.sales_total.paid_later, owes: s.sales_total.owes } : null;
+  const shown = (s?.sales ?? []).filter((x) => (!who || x.sales === who) && (!school || x.school === school));
+  const tot = s ? shown.reduce((a, x) => ({ copies: a.copies + x.copies, amount: a.amount + x.amount, paid: a.paid + x.paid_now + x.paid_later, owes: a.owes + x.owes }),
+    { copies: 0, amount: 0, paid: 0, owes: 0 }) : null;
   return (
     <>
       <ErrorNote error={d.error} />
@@ -46,7 +48,7 @@ function WhatWasDone() {
       {s?.key && <>
         <div className="sheet-bar noprint">
           <label className="grow">Exam
-            <select value={s.key} onChange={(e) => { setPick(e.target.value); setWho(""); }}>
+            <select value={s.key} onChange={(e) => { setPick(e.target.value); setWho(""); setSchool(""); }}>
               {!!s.choices.series.length && <optgroup label="Term exams">{s.choices.series.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</optgroup>}
               {!!s.choices.exams.length && <optgroup label="Other exams">{s.choices.exams.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</optgroup>}
             </select>
@@ -102,10 +104,30 @@ function WhatWasDone() {
                 </button>
               ))}
             </div>
-            <p className="mini noprint">Tap a person to see only their sales below. Their own sheet is in the Excel download.</p>
+            <p className="mini noprint">Tap a person to see only their sales below. Each person has their own sheet in the Excel download.</p>
           </>}
 
-          <h3>What was sold{who && <> by {who} <button type="button" className="ghost chipx noprint" onClick={() => setWho("")}>Show everyone</button></>}</h3>
+          {!!s.by_school.length && <>
+            <h3>By school</h3>
+            <div className="sheet-scroll"><table className="sheet-table sales schools">
+              <thead><tr><th>School</th><th>Sales</th><th>Classes</th><th>Last sale</th><th>Copies</th><th>Amount</th><th>Paid</th><th>Still owed</th></tr></thead>
+              <tbody>
+                {s.by_school.map((x) => (
+                  <tr key={x.name} className={`pick ${school === x.name ? "on" : ""}`} tabIndex={0} aria-pressed={school === x.name}
+                    onClick={() => setSchool(school === x.name ? "" : x.name)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSchool(school === x.name ? "" : x.name); } }}>
+                    <th>{x.name}<span className="mini sold-by">by {x.sellers}</span></th><td>{x.visits}</td><td className="cls">{x.classes || "–"}</td>
+                    <td>{when(x.last)}</td><td>{fmt(x.copies)}</td><td>{fmt(x.amount)}</td><td>{fmt(x.paid)}</td>
+                    <td className={x.owes > 0 ? "gap" : ""}>{x.owes > 0 ? fmt(x.owes) : "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+            <p className="mini noprint">Tap a school to see only its sales below. Each school has its own sheet in the Excel download.</p>
+          </>}
+
+          <h3>What was sold{school && <> to {school}</>}{who && <> by {who}</>}
+            {(who || school) && <button type="button" className="ghost chipx noprint" onClick={() => { setWho(""); setSchool(""); }}>Show all sales</button>}</h3>
           {shown.length ? (
             <div className="sheet-scroll"><table className="sheet-table sales">
               <thead><tr><th>Date</th><th>School</th><th>Sold by</th>{manyExams && <th>Exam</th>}<th>Classes</th><th>Copies</th><th>Amount</th><th>Paid</th><th>Still owed</th></tr></thead>

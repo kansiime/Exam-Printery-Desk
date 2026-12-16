@@ -85,7 +85,7 @@ def test_sales_list_and_excel(api, team):
     from io import BytesIO
     from openpyxl import load_workbook
     wb = load_workbook(BytesIO(r.content))
-    assert wb.sheetnames == ["By class", "Sales", "By sales person", "Sales - Musa", "Step by step"]
+    assert wb.sheetnames == ["By class", "Sales", "By sales person", "Sales - Musa", "By school", "School - Kisubi PS", "Step by step"]
     assert [c.value for c in wb["Sales - Musa"][3]][:2] == ["Date", "School"]
     assert any("Kisubi PS" in str(c.value) for row in wb["Sales"].iter_rows() for c in row)
     pdf = api["owner"].get(f"/api/class-sheet/excel/?exam={exam['id']}&file=pdf")
@@ -98,3 +98,20 @@ def test_each_sales_person_has_their_own_lines(api, team):
     d = api["owner"].get(f"/api/class-sheet/?exam={exam['id']}").data
     assert d["by_seller"] == [{"name": "Musa", "issued": 50, "returned": 5, "sold": 25, "amount": 25000, "paid": 25000, "owes": 0,
                                "visits": 1, "holding": 20, "classes": "P.7 25"}]
+
+
+def test_each_school_has_its_own_lines(api, team):
+    exam = flow_with_classes(api, team)
+    d = api["owner"].get(f"/api/class-sheet/?exam={exam['id']}").data
+    assert d["by_school"] == [{"name": "Kisubi PS", "visits": 1, "copies": 25, "amount": 25000, "paid": 25000, "owes": 0,
+                               "sellers": "Musa", "first": "2026-11-20", "last": "2026-11-20", "classes": "P.7 25"}]
+    assert "_split" not in d["sales"][0]
+
+
+def test_sheet_names_are_safe_and_unique():
+    from printery.class_sheet import name_sheet
+    used = {"Sales"}
+    assert name_sheet("School - St. Mary's [Kisubi]/Day", used) == "School - St. Mary's  Kisubi  Da"
+    a = name_sheet("School - A very long school name primary one", used)
+    b = name_sheet("School - A very long school name primary two", used)
+    assert len(a) <= 31 and len(b) <= 31 and a != b
