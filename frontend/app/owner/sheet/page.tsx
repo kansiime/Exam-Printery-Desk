@@ -12,11 +12,12 @@ type Sale = { date: string; school: string; sales: string; exam: string; classes
   paid_now: number; paid_later: number; owes: number; method: string; note_no: string; discount: string };
 type Seller = { name: string; issued: number; returned: number; sold: number; holding: number; visits: number; amount: number; paid: number; owes: number; classes: string };
 type SchoolSum = { name: string; visits: number; copies: number; amount: number; paid: number; owes: number; sellers: string; first: string; last: string; classes: string };
+type ClassSale = { date: string; school: string; sales: string; exam: string; copies: number; price: number; amount: number };
 type SaleTotal = { copies: number; amount: number; paid_now: number; paid_later: number; owes: number };
 type Row = Fig & { level: string; label: string };
 type Step = { at: string; who: string; what: string; qty: number; exam: string; classes: string; extra: string };
 type Sheet = { choices: { series: { key: string; title: string }[]; exams: { key: string; title: string }[] }; key: string;
-  title: string; subtitle: string; rows: Row[]; totals: Fig | null; steps: Step[]; sales: Sale[]; sales_total: SaleTotal; by_seller: Seller[]; by_school: SchoolSum[] };
+  title: string; subtitle: string; rows: Row[]; totals: Fig | null; steps: Step[]; sales: Sale[]; sales_total: SaleTotal; by_seller: Seller[]; by_school: SchoolSum[]; class_sales: Record<string, ClassSale[]> };
 
 const COLS: [keyof Fig, string][] = [["ordered", "Ordered"], ["printed", "Printed"], ["counted", "Counted"], ["issued", "Issued"],
   ["returned", "Returned"], ["sold", "Sold"], ["in_store", "In store"], ["with_sales", "With sales"], ["value", "Sales value"]];
@@ -31,6 +32,7 @@ function WhatWasDone() {
   const [pick, setPick] = useState("");
   const [who, setWho] = useState("");
   const [school, setSchool] = useState("");
+  const [cls, setCls] = useState("");
   const d = useData<Sheet>(`class-sheet${pick ? `?${pick}` : ""}`);
   const s = d.data;
   const t = s?.totals;
@@ -48,7 +50,7 @@ function WhatWasDone() {
       {s?.key && <>
         <div className="sheet-bar noprint">
           <label className="grow">Exam
-            <select value={s.key} onChange={(e) => { setPick(e.target.value); setWho(""); setSchool(""); }}>
+            <select value={s.key} onChange={(e) => { setPick(e.target.value); setWho(""); setSchool(""); setCls(""); }}>
               {!!s.choices.series.length && <optgroup label="Term exams">{s.choices.series.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</optgroup>}
               {!!s.choices.exams.length && <optgroup label="Other exams">{s.choices.exams.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</optgroup>}
             </select>
@@ -78,7 +80,9 @@ function WhatWasDone() {
               <thead><tr><th>Class</th>{COLS.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
               <tbody>
                 {s.rows.map((r) => (
-                  <tr key={r.level} className={r.level === "-" ? "unsplit" : ""}>
+                  <tr key={r.level} className={`pick ${r.level === "-" ? "unsplit" : ""} ${cls === r.level ? "on" : ""}`} tabIndex={0} aria-pressed={cls === r.level}
+                    onClick={() => setCls(cls === r.level ? "" : r.level)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCls(cls === r.level ? "" : r.level); } }}>
                     <th>{r.label}</th>{COLS.map(([k]) => <td key={k} className={gap(k, r) ? "gap" : ""}>{r[k] ? fmt(r[k]) : "–"}</td>)}
                   </tr>
                 ))}
@@ -87,6 +91,27 @@ function WhatWasDone() {
             </table></div>
           ) : <p className="mini">Nothing recorded yet.</p>}
           {s.rows.some((r) => r.level === "-") && <p className="mini">“Not split by class” holds numbers entered without the optional Baby to P.7 split.</p>}
+          <p className="mini noprint">Tap a class to see who it was sold to. Each class has its own sheet in the Excel download.</p>
+          {cls && (() => {
+            const row = s.rows.find((r) => r.level === cls);
+            const lines = s.class_sales[cls] ?? [];
+            const many = lines.some((x) => x.exam);
+            return (
+              <div className="class-pane">
+                <div className="class-pane-head"><h3>{row?.label}: what was sold</h3>
+                  <button type="button" className="ghost chipx noprint" onClick={() => setCls("")}>Close</button></div>
+                {lines.length ? (
+                  <div className="sheet-scroll"><table className="sheet-table sales three">
+                    <thead><tr><th>Date</th><th>School</th><th>Sold by</th>{many && <th>Exam</th>}<th>Copies</th><th>Price</th><th>Amount</th></tr></thead>
+                    <tbody>{lines.map((x, i) => <tr key={i}><td>{when(x.date)}</td><th>{x.school}</th><td>{x.sales}</td>{many && <td>{x.exam}</td>}
+                      <td>{fmt(x.copies)}</td><td>{fmt(x.price)}</td><td>{fmt(x.amount)}</td></tr>)}</tbody>
+                    <tfoot><tr><th>Total</th><td colSpan={many ? 3 : 2}>{lines.length} sale{lines.length === 1 ? "" : "s"}</td>
+                      <td>{fmt(lines.reduce((a, x) => a + x.copies, 0))}</td><td></td><td>{fmt(lines.reduce((a, x) => a + x.amount, 0))}</td></tr></tfoot>
+                  </table></div>
+                ) : <p className="mini">No copies of this class sold yet.</p>}
+              </div>
+            );
+          })()}
 
           {!!s.by_seller.length && <>
             <h3>By sales person</h3>

@@ -35,6 +35,7 @@ def sheet_for(exams, title, subtitle=""):
     table = defaultdict(lambda: dict.fromkeys(STAGES, 0))
     steps = []
     sales = []
+    class_sales = defaultdict(list)  # each class's part of every sale
     sellers = defaultdict(lambda: {"issued": 0, "returned": 0, "sold": 0, "amount": 0, "paid": 0, "owes": 0, "visits": 0,
                                    "classes": defaultdict(int)})
 
@@ -88,6 +89,12 @@ def sheet_for(exams, title, subtitle=""):
         put("value", e, amount, {c: n * price for c, n in (v.classes or {}).items()})
         step(v.created_at, v.sales.display_name, f"Sold to {v.school.name}", v.copies, e, v.classes,
              f"UGX {amount:,}, paid {v.paid + paid_later:,}")
+        parts = {e.level: v.copies} if e.level else {c: n for c, n in (v.classes or {}).items() if c in LEVELS and n}
+        if not e.level and v.copies - sum(parts.values()) > 0:
+            parts[UNSPLIT] = v.copies - sum(parts.values())
+        for code, n in parts.items():
+            class_sales[code].append({"date": v.date.isoformat(), "school": v.school.name, "sales": v.sales.display_name,
+                                      "exam": e.name if len(exams) > 1 else "", "copies": n, "price": price, "amount": n * price})
         who = sellers[v.sales.display_name]
         who["sold"] += v.copies
         who["amount"] += amount
@@ -145,7 +152,8 @@ def sheet_for(exams, title, subtitle=""):
         by_seller.append({"name": name, **x, "holding": x["issued"] - x["returned"] - x["sold"],
                           "classes": _split_text(split) if split else ""})
     return {"title": title, "subtitle": subtitle, "rows": rows, "totals": totals, "steps": steps,
-            "sales": sales, "sales_total": sales_total, "by_seller": by_seller, "by_school": schools}
+            "sales": sales, "sales_total": sales_total, "by_seller": by_seller, "by_school": schools,
+            "class_sales": {code: sorted(lines, key=lambda y: (y["date"], y["school"])) for code, lines in class_sales.items()}}
 
 
 def name_sheet(text, used):
@@ -236,6 +244,15 @@ def class_sheet_excel(request):
                  [y["classes"], y["copies"], y["price"], y["amount"], y["paid_now"], y["paid_later"], y["owes"], y["method"], y["note_no"]]
                  for y in mine], total=True,
                 note=f"{x['name']}: bought {x['copies']:,} copies for UGX {x['amount']:,}, paid {x['paid']:,}, still owes {x['owes']:,}")
+    for row in d["rows"]:
+        lines = d["class_sales"].get(row["level"], [])
+        title = name_sheet(f"Class - {row['label']}", used)
+        b.sheet(title, ["Date", "School", "Sold by"] + (["Exam"] if many else []) + ["Copies", "Price", "Amount (UGX)"],
+                [[date.fromisoformat(y["date"]).strftime("%d %b %Y"), y["school"], y["sales"]] + ([y["exam"]] if many else []) +
+                 [y["copies"], y["price"], y["amount"]] for y in lines], total=True,
+                note=f"{row['label']}: ordered {row['ordered']:,}, printed {row['printed']:,}, counted {row['counted']:,}, "
+                     f"issued {row['issued']:,}, returned {row['returned']:,}, sold {row['sold']:,}, in store {row['in_store']:,}, "
+                     f"with sales {row['with_sales']:,}. Below: this class's copies in each sale.")
     many = any(x["exam"] for x in d["steps"])
     b.sheet("Step by step", ["When", "What", "Copies"] + (["Exam"] if many else []) + ["Classes", "By", "Details"],
             [[datetime.fromisoformat(x["at"]).strftime("%d %b %Y %H:%M"), x["what"], x["qty"]] + ([x["exam"]] if many else []) +

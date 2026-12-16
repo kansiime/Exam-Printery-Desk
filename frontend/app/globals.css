@@ -710,3 +710,8 @@ button.seller.on { border-color: var(--accent); background: var(--accent-soft); 
 .sheet-table tr.pick.on td, .sheet-table tr.pick.on th { background: var(--accent-soft); }
 .sheet-table tr.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sheet-table .sold-by { display: block; font-weight: 400; }
+
+.class-pane { border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 12px; display: grid; gap: 8px; background: var(--surface); }
+.class-pane-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.class-pane-head h3 { margin: 0; }
+.sheet-table.three td:nth-last-child(4) { text-align: left; }

@@ -85,7 +85,8 @@ def test_sales_list_and_excel(api, team):
     from io import BytesIO
     from openpyxl import load_workbook
     wb = load_workbook(BytesIO(r.content))
-    assert wb.sheetnames == ["By class", "Sales", "By sales person", "Sales - Musa", "By school", "School - Kisubi PS", "Step by step"]
+    assert wb.sheetnames == ["By class", "Sales", "By sales person", "Sales - Musa", "By school", "School - Kisubi PS",
+                             "Class - P.6", "Class - P.7", "Step by step"]
     assert [c.value for c in wb["Sales - Musa"][3]][:2] == ["Date", "School"]
     assert any("Kisubi PS" in str(c.value) for row in wb["Sales"].iter_rows() for c in row)
     pdf = api["owner"].get(f"/api/class-sheet/excel/?exam={exam['id']}&file=pdf")
@@ -115,3 +116,16 @@ def test_sheet_names_are_safe_and_unique():
     a = name_sheet("School - A very long school name primary one", used)
     b = name_sheet("School - A very long school name primary two", used)
     assert len(a) <= 31 and len(b) <= 31 and a != b
+
+
+def test_each_class_has_its_part_of_every_sale(api, team):
+    exam = flow_with_classes(api, team)
+    d = api["owner"].get(f"/api/class-sheet/?exam={exam['id']}").data
+    assert d["class_sales"] == {"P7": [{"date": "2026-11-20", "school": "Kisubi PS", "sales": "Musa", "exam": "", "copies": 25,
+                                        "price": 1000, "amount": 25000}]}
+
+
+def test_sales_without_a_split_go_to_not_split(api, team):
+    plain = flow_with_classes(api, team, split=False)
+    d = api["owner"].get(f"/api/class-sheet/?exam={plain['id']}").data
+    assert list(d["class_sales"]) == ["-"] and d["class_sales"]["-"][0]["copies"] == 25
