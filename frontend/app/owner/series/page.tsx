@@ -51,6 +51,7 @@ function PrintingPage({ me }: { me: Me }) {
   const [waiting, setWaiting] = useState<number | null>(null);
   const list = useData<Series[]>("series");
   useEffect(() => { if (asked && TAB_NAMES.includes(asked)) setTabState(asked); }, [asked]);
+  const [printKey, setPrintKey] = useState(0);
   const setTab = useCallback((t: Tab) => { setTabState(t); router.replace(`/owner/series?tab=${t}`, { scroll: false }); }, [router]);
   const onCount = useCallback((n: number) => setWaiting(n), []);
   const rows = list.data ?? [];
@@ -65,12 +66,12 @@ function PrintingPage({ me }: { me: Me }) {
         <button type="button" role="tab" aria-selected={tab === "exams"} className={tab === "exams" ? "on" : ""} onClick={() => setTab("exams")}>
           Term exams{rows.length ? <span className="tabcount">{rows.length}</span> : null}</button>
       </div>
-      <div className={`tabpanel ${tab === "print" ? "on" : ""}`}><PrintingWork me={me} onNew={() => setTab("order")} onCount={onCount} /></div>
+      <div className={`tabpanel ${tab === "print" ? "on" : ""}`}><PrintingWork key={printKey} me={me} onNew={() => setTab("order")} onCount={onCount} /></div>
       <div className={`tabpanel ${tab === "order" ? "on" : ""}`}>
         <section className="panel">
           <h3>New order</h3>
           <p className="mini" style={{ margin: 0 }}>BOT, MOT, EOT, or another exam such as a P.7 mock. Enter the copies for each class. Each class then appears under “To print”.</p>
-          <NewSeries onDone={() => { list.reload(); setTab("print"); }} />
+          <NewSeries onDone={() => { list.reload(); setPrintKey((k) => k + 1); setTab("print"); }} />
         </section>
       </div>
       <div className={`tabpanel ${tab === "exams" ? "on" : ""}`}><TermExams list={list} onNew={() => setTab("order")} /></div>
