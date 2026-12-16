@@ -160,7 +160,7 @@ class Exam(Cancellable):
     pages = models.PositiveIntegerField(null=True, blank=True,
                                         help_text="Printed pages per copy. No longer asked: the meter check works it out (see meter_check)")
     sides = models.PositiveSmallIntegerField(default=1, choices=[(1, "One side"), (2, "Both sides")])
-    numbered = models.BooleanField(default=True, help_text="Copies carry serial numbers")
+    numbered = models.BooleanField(default=False, help_text="Copies carry serial numbers")
     note = models.CharField(max_length=300, blank=True)
     exam_date = models.DateField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True, help_text="Closed exams are locked: no more printing, issuing or selling")

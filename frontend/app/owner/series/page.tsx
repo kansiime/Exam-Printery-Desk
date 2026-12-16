@@ -136,7 +136,6 @@ function NewSeries({ onDone }: { onDone: () => void }) {
   const [lines, setLines] = useState<Line[]>(blankLines());
   const [kind, setKind] = useState("BOT");
   const [term, setTerm] = useState(1);
-  const [numbered, setNumbered] = useState(true);
   const settings = useData<{ [k: string]: number | null }[]>("settings");
   const st = settings.data?.length === 1 ? settings.data[0] : null;
   const k = kind.toLowerCase();
@@ -148,10 +147,10 @@ function NewSeries({ onDone }: { onDone: () => void }) {
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("series", { body: {
         kind, name: f.get("name") || "", term, year: Number(f.get("year")),
-        exam_date: f.get("exam_date") || null, note: f.get("note"), numbered,
+        exam_date: f.get("exam_date") || null, note: f.get("note"), numbered: false,
         lines: lines.filter((l) => l.qty > 0),
-      } }), "Term exam ordered. The printers have been told.");
-      if (ok) { form.reset(); setLines(blankLines()); setKind("BOT"); setTerm(1); setNumbered(true); onDone(); }
+      } }), "Term exam ordered.");
+      if (ok) { form.reset(); setLines(blankLines()); setKind("BOT"); setTerm(1); onDone(); }
     }}>
       <div className="formstep">
         <span className="stepno">1</span>
@@ -186,9 +185,8 @@ function NewSeries({ onDone }: { onDone: () => void }) {
           <h4>Details <span className="mini">(optional)</span></h4>
           <div className="grid2">
             <label>Exam date<input name="exam_date" type="date" /></label>
-            <label>Note for the printers<input name="note" maxLength={300} placeholder="e.g. staple top left" /></label>
+            <label>Note<input name="note" maxLength={300} placeholder="e.g. staple top left" /></label>
           </div>
-          <label className="switch"><input type="checkbox" checked={numbered} onChange={(e) => setNumbered(e.target.checked)} /><span />Serial numbers on copies <span className="mini">(helps trace copies that leak)</span></label>
         </div>
       </div>
       <OrderBar lines={lines} prices={prices} busy={busy} disabled={!prices} label="Order the term exam" />
@@ -253,13 +251,12 @@ function ExtraOrder({ s, onDone }: { s: Series; onDone: () => void }) {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
       const ok = await run(() => api(`series/${s.id}/order`, { body: { lines: ready.filter((l) => l.qty > 0), note: f.get("note"),
-        numbered: f.get("numbered") === "1" } }), "Extra order sent to the printers.");
+        numbered: false } }), "Extra order placed.");
       if (ok) onDone();
     }}>
       <p className="mini" style={{ margin: 0 }}>Only the classes that need more copies. Each becomes its own print order (order {s.orders_count + 1}) at this exam&apos;s prices.</p>
       <ClassGrid lines={ready} setLines={setLines} prices={[s.lower_price, s.upper_price]} />
       <div className="grid2">
-        <label>Serial numbers<select name="numbered" defaultValue="1"><option value="1">Yes</option><option value="0">No</option></select></label>
         <label>Note (e.g. who asked)<input name="note" maxLength={300} /></label>
       </div>
       <OrderBar lines={ready} prices={[s.lower_price, s.upper_price]} busy={busy} label="Send extra order" />

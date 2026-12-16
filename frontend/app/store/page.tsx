@@ -149,7 +149,6 @@ function IssueForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summar
         <label>Exam<select name="exam" required>{exams.map((e) => <option key={e.id} value={e.id}>{e.name}{e.final_count ? "" : ` (${fmt(e.in_store)} in store)`}</option>)}</select></label>
         <label>Sales person<select name="sales" required>{sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Copies<input name="qty" type="number" min={1} inputMode="numeric" required /></label>
-        <label>Serial numbers given (numbered exams)<input name="serials" placeholder="e.g. 001-040" /></label>
         <div><button disabled={busy || !exams.length || !sales.length}><T>Issue copies</T></button></div>
       </form>
     </section>
@@ -172,7 +171,6 @@ function ReturnForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summa
         <label>Sales person<select value={person?.id ?? ""} onChange={(e) => setWho(Number(e.target.value))}>{sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Exam<select name="exam" required>{held.map((h) => <option key={h.id} value={h.id}>{h.name} (holding {fmt(h.q)})</option>)}</select></label>
         <label>Copies returned<input name="qty" type="number" min={1} inputMode="numeric" required /></label>
-        <label>Serial numbers returned (numbered exams)<input name="serials" placeholder="e.g. 031-040" /></label>
         <div><button disabled={busy || !held.length}><T>Receive returns</T></button></div>
       </form>
     </section>

@@ -149,8 +149,8 @@ function NewOrder({ onDone }: { onDone: () => void }) {
       const form = e.currentTarget, f = new FormData(form);
       const ok = await run(() => api("exams", { body: {
         name: f.get("name"), ordered_qty: Number(f.get("qty")),
-        numbered: f.get("numbered") === "1", note: f.get("note") || "", exam_date: f.get("exam_date") || null,
-      } }), "Print order sent to the printer");
+        numbered: false, note: f.get("note") || "", exam_date: f.get("exam_date") || null,
+      } }), "Print order placed");
       if (ok) { form.reset(); onDone(); }
     }}>
       <label>Exam<input name="name" required placeholder="e.g. S.4 Mock Term 3 – Mathematics" /></label>
@@ -158,13 +158,12 @@ function NewOrder({ onDone }: { onDone: () => void }) {
         ? <p className="mini" style={{ margin: 0 }}>Price per copy from <Link href="/owner/settings">Settings</Link>: {fmt(price)} UGX.</p>
         : settings.data.length > 1 ? <div className="banner info">Choose a branch at the top of the screen to order.</div>
         : <div className="banner info">Set the price for other exams in <Link href="/owner/settings">Settings</Link> before ordering.</div>)}
-      <div className="grid3">
+      <div className="grid2">
         <label>Copies to print<input name="qty" type="number" min={1} inputMode="numeric" required placeholder="100" /></label>
-        <label>Numbered copies<select name="numbered"><option value="1">Yes, numbered</option><option value="0">No</option></select></label>
         <label>Exam date<input name="exam_date" type="date" /></label>
       </div>
-      <label>Note for the printer (optional)<input name="note" placeholder="e.g. A4, staple top left" /></label>
-      <div><button disabled={busy || !price}><T>Send to printer</T></button></div>
+      <label>Note (optional)<input name="note" placeholder="e.g. A4, staple top left" /></label>
+      <div><button disabled={busy || !price}><T>Place order</T></button></div>
     </form>
   );
 }

@@ -110,7 +110,7 @@ class LineSerializer(serializers.Serializer):
 class OrderSerializer(serializers.Serializer):
     lines = LineSerializer(many=True)
     sides = serializers.ChoiceField(choices=[1, 2], default=1)
-    numbered = serializers.BooleanField(default=True)
+    numbered = serializers.BooleanField(default=False)
     note = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
 
     def validate_lines(self, lines):

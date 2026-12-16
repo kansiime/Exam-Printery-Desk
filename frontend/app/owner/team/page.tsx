@@ -19,11 +19,11 @@ export default function TeamPage() {
 }
 
 /** The super admin makes anyone; a branch manager makes the workers of their own branch. */
-const jobsFor = (me: Me) => (isAdmin(me) ? ["sales", "printer", "store", "manager", "owner"] : ["sales", "printer", "store"]);
+const jobsFor = (me: Me) => (isAdmin(me) ? ["sales", "store", "manager", "owner"] : ["sales", "store"]);
 
 const roleSelect = (me: Me, value?: string) => (
   <select name="role" defaultValue={value ?? "sales"}>
-    {jobsFor(me).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+    {[...jobsFor(me), ...(value && !jobsFor(me).includes(value) ? [value] : [])].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
   </select>
 );
 
@@ -41,6 +41,8 @@ const LANES: { role: string; title: string; icon: string; job: string }[] = [
   { role: "store", title: "Store", icon: "box", job: "Folds, counts, issues copies and keeps the cash" },
   { role: "sales", title: "Sales", icon: "route", job: "Sells to schools and collects the money" },
 ];
+/** Printers are not added as workers for now: the Printing lane shows only for printer accounts made before. */
+const lanesFor = (users: User[]) => LANES.filter((l) => l.role !== "printer" || users.some((u) => u.role === "printer"));
 const ONLINE_MS = 5 * 60 * 1000;
 
 const waPhone = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsWith("0") && d.length === 10 ? "256" + d.slice(1) : d; };
@@ -92,18 +94,18 @@ function Team({ me }: { me: Me }) {
     <>
       <ErrorNote error={users.error} />
       <PageHead title="Team" sub={admin
-        ? "Everyone who works in the business, laid out the way exams move: printing, then the store, then sales. Tap a person to call, see what they did or change their account."
+        ? "Everyone who works in the business, laid out the way exams move: the store, then sales. Tap a person to call, see what they did or change their account."
         : `Your workers at ${me.branch?.name ?? "your branch"}, laid out the way exams move. Tap a person to call, see what they did or change their account.`} />
 
       <div className="team-strip">
         <div className="team-stat live"><span className="dot" />{online} online now</div>
         {admin && <div className="team-stat"><Icon name="star" size={16} />{count("manager")} manager{count("manager") === 1 ? "" : "s"}</div>}
-        {LANES.map((l) => <div className="team-stat" key={l.role}><Icon name={l.icon} size={16} />{count(l.role)} {l.title.toLowerCase()}</div>)}
+        {lanesFor(all).map((l) => <div className="team-stat" key={l.role}><Icon name={l.icon} size={16} />{count(l.role)} {l.title.toLowerCase()}</div>)}
         <label className="team-search"><Icon name="search" size={16} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find by name, username or phone" aria-label="Find a person" /></label>
         {!!off && <label className="team-off"><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} /> Show {off} switched off</label>}
       </div>
 
-      <Disclosure title={admin ? "Add a person" : "Add a worker"} sub={admin ? "Create a login for a branch manager, printer, store keeper or sales person" : "Create a login for a printer, store keeper or sales person"} icon="plus" primary key={users.data ? "ready" : "loading"} defaultOpen={!!users.data && !all.length}>
+      <Disclosure title={admin ? "Add a person" : "Add a worker"} sub={admin ? "Create a login for a branch manager, store keeper or sales person" : "Create a login for a store keeper or sales person"} icon="plus" primary key={users.data ? "ready" : "loading"} defaultOpen={!!users.data && !all.length}>
         <form onSubmit={async (e) => {
           e.preventDefault();
           const form = e.currentTarget, f = new FormData(form);
@@ -152,7 +154,7 @@ function Team({ me }: { me: Me }) {
               </div>
             )}
             <div className="org-flow">
-              {LANES.map((l, i) => {
+              {lanesFor(all).map((l, i) => {
                 const lane = people.filter((u) => u.role === l.role);
                 return (
                   <div className="org-lane" key={l.role} data-step={i + 1}>
