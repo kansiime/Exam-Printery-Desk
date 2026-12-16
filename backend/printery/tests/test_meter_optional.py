@@ -27,3 +27,29 @@ def test_meter_after_still_cannot_be_lower_than_before(api):
     run = post(api["printer"], "/api/prints/", {"exam": e["id"], "meter_before": 100}, fmt="multipart")
     r = api["printer"].post(f"/api/prints/{run['id']}/finish/", {"qty": 50, "meter_after": 90}, format="multipart")
     assert r.status_code == 400
+
+
+def test_super_admin_can_make_the_meter_needed_again(api):
+    from printery.tests.test_flow import photo
+    s = api["owner"].get("/api/settings/").data[0]
+    assert s["meter_required"] is False
+    assert api["printer"].get("/api/print-rules/").data == {"meter_required": False}
+    r = api["owner"].patch("/api/settings/", {"branch": s["branch"], "meter_required": True}, format="json")
+    assert r.status_code == 200 and r.data["meter_required"] is True
+    assert api["printer"].get("/api/print-rules/").data == {"meter_required": True}
+    e = post(api["owner"], "/api/exams/", {"name": "Mock", "ordered_qty": 50, "price": 1000})
+    assert api["printer"].post("/api/prints/", {"exam": e["id"]}, format="multipart").status_code == 400
+    run = post(api["printer"], "/api/prints/", {"exam": e["id"], "meter_before": 10, "photo_before": photo()}, fmt="multipart")
+    assert api["printer"].post(f"/api/prints/{run['id']}/finish/", {"qty": 50}, format="multipart").status_code == 400
+    ok = api["printer"].post(f"/api/prints/{run['id']}/finish/", {"qty": 50, "meter_after": 60, "photo_after": photo()}, format="multipart")
+    assert ok.status_code == 200, ok.data
+
+
+def test_a_branch_manager_cannot_change_it(api):
+    from rest_framework.test import APIClient
+    from accounts.models import Branch, User
+    a = Branch.objects.create(name="A")
+    c = APIClient()
+    c.force_authenticate(User.objects.create_user("ma", password="secret-pass-1", role="manager", branch=a))
+    assert c.patch("/api/settings/", {"meter_required": True}, format="json").status_code == 403
+    assert c.get("/api/settings/").data[0]["meter_required"] is False

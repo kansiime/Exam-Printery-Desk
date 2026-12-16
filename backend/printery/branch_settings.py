@@ -86,7 +86,7 @@ def smart_limits(st):
 
 def row(st):
     return {"branch": st.branch_id, "branch_name": st.branch.name if st.branch else "", **{f: getattr(st, f) for f in FIELDS},
-            "copiers": list(st.copiers or []) or [DEFAULT_COPIER], "smart": smart_limits(st),
+            "copiers": list(st.copiers or []) or [DEFAULT_COPIER], "smart": smart_limits(st), "meter_required": st.meter_required,
             "updated_at": st.updated_at, "updated_by": st.updated_by.display_name if st.updated_by else "",
             "missing": [f for f in FIELDS if getattr(st, f) is None]}
 
@@ -120,6 +120,10 @@ def branch_settings(request):
             return Response({"branch": "You can only change the settings of a branch you run."}, status=400)
     st = settings_for(branch_id)
     errors = {}
+    if "meter_required" in request.data:
+        if not is_admin(request):
+            return Response({"meter_required": "Only the super admin can change whether the meter reading and photo are needed."}, status=403)
+        st.meter_required = str(request.data.get("meter_required")).lower() in ("1", "true", "yes", "on")
     if "copiers" in request.data:
         names, err = clean_copiers(request.data.get("copiers"))
         if err:
@@ -168,3 +172,16 @@ def copier_list(request):
         busy.setdefault(r.machine.lower(), {"by": r.created_by.display_name if r.created_by else "", "exam": r.exam.name,
                                             "run": r.id, "started_at": r.started_at})
     return Response([{"name": c, "busy": busy.get(c.lower())} for c in copiers(branch_id)])
+
+
+def meter_required(branch_id=None):
+    """Whether printing in this branch needs the copier meter reading and a photo, before and after."""
+    st = settings_for(branch_id) if branch_id is not None else current()
+    return st.meter_required
+
+
+@api_view(["GET"])
+@permission_classes([roles(OWNER, PRINTER)])
+def print_rules(request):
+    """What the printing screen must ask for in the branch being looked at."""
+    return Response({"meter_required": meter_required()})

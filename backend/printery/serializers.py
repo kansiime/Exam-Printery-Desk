@@ -202,6 +202,12 @@ def check_copier(data):
     return data
 
 
+def meter_needed(exam):
+    """The super admin decides in Settings, per branch, whether the meter reading and photo are needed."""
+    from . import branch_settings as BS
+    return BS.meter_required(getattr(exam, "branch_id", None))
+
+
 class PrintStartSerializer(serializers.ModelSerializer):
     class Meta:
         model = PrintRun
@@ -212,6 +218,11 @@ class PrintStartSerializer(serializers.ModelSerializer):
         not_closed(data["exam"])
         if PrintRun.objects.filter(exam=data["exam"]).exists():
             raise serializers.ValidationError("This exam has already been started. Cancel the old run first.")
+        if meter_needed(data["exam"]):
+            if data.get("meter_before") is None:
+                raise serializers.ValidationError({"meter_before": "Enter the meter reading before printing."})
+            if not data.get("photo_before"):
+                raise serializers.ValidationError({"photo_before": "Take a photo of the meter before printing."})
         return check_copier(data)
 
 
@@ -225,6 +236,11 @@ class PrintFinishSerializer(serializers.ModelSerializer):
         if self.instance.done_at:
             raise serializers.ValidationError("This printing is already posted.")
         not_closed(self.instance.exam)
+        if meter_needed(self.instance.exam):
+            if data.get("meter_after") is None:
+                raise serializers.ValidationError({"meter_after": "Enter the meter reading after printing."})
+            if not data.get("photo_after"):
+                raise serializers.ValidationError({"photo_after": "Take a photo of the meter after printing."})
         if data.get("meter_after") is not None and self.instance.meter_before is not None and data["meter_after"] < self.instance.meter_before:
             raise serializers.ValidationError({"meter_after": f"The reading after can't be lower than before ({self.instance.meter_before:,})."})
         data["classes"] = clean_classes(data.get("classes"), data["qty"], self.instance.exam)

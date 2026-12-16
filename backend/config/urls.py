@@ -71,6 +71,7 @@ api = [
     path("sales-report/", sales_report.sales_report_file),
     path("store-report/", store_report.store_report_file),
     path("printer-report/", printer_report.printer_report_file),
+    path("print-rules/", branch_settings.print_rules),
     path("manager-report/", manager_report.manager_report_file),
     path("settings/", branch_settings.branch_settings),
     path("start-fresh/", clean.start_fresh),

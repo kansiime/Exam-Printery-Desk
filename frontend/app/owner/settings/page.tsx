@@ -9,7 +9,7 @@ import { type Me, isAdmin, useData } from "@/lib/session";
 
 type Prices = { bot_lower: number | null; bot_upper: number | null; mot_lower: number | null; mot_upper: number | null;
   eot_lower: number | null; eot_upper: number | null; other_price: number | null };
-type Row = Prices & { branch: number | null; branch_name: string; updated_at: string; updated_by: string; missing: string[]; copiers: string[]; smart: Limit[] };
+type Row = Prices & { branch: number | null; branch_name: string; updated_at: string; updated_by: string; missing: string[]; copiers: string[]; smart: Limit[]; meter_required: boolean };
 type Limit = { key: string; label: string; value: number; default: number; min: number; max: number; step: number; group: string };
 
 const KINDS: [string, string][] = [["bot", "Beginning of Term (BOT)"], ["mot", "Mid of Term (MOT)"], ["eot", "End of Term (EOT)"],
@@ -30,10 +30,37 @@ function Settings({ me }: { me: Me }) {
         : "Your branch's prices per copy. Orders then only ask how many copies to print."} />
       {rows.map((r) => <div key={r.branch ?? 0}>
         <PriceCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
+        {isAdmin(me) && <MeterRuleCard r={r} showBranch={rows.length > 1} onSaved={data.reload} />}
         <SmartLimitsCard r={r} showBranch={isAdmin(me)} onSaved={data.reload} />
       </div>)}
       {isAdmin(me) && <StartFresh />}
     </>
+  );
+}
+
+/** Super admin only: whether printing needs the copier meter reading and photo. */
+function MeterRuleCard({ r, showBranch, onSaved }: { r: Row; showBranch: boolean; onSaved: () => void }) {
+  const { busy, run } = useAction();
+  const on = r.meter_required;
+  return (
+    <section className="block">
+      <div className="sectiontitle"><h2>Printing{showBranch && r.branch_name ? `: ${r.branch_name}` : ""}</h2></div>
+      <div className="panel">
+        <label className="switch">
+          <input type="checkbox" checked={on} disabled={busy} onChange={async (e) => {
+            const want = e.target.checked;
+            if (await run(() => api("settings", { method: "PATCH", body: { branch: r.branch, meter_required: want } }),
+              want ? "Meter reading and photo are now needed" : "Meter reading and photo are now optional")) onSaved();
+          }} />
+          <span aria-hidden="true" />
+          <span>Meter reading and photo are needed for every print job</span>
+        </label>
+        <p className="mini" style={{ margin: 0 }}>{on
+          ? "On: before and after each job, the printer must enter the copier meter reading and take a photo of it. Fraud checks compare the meter with the copies."
+          : "Off: the printer can just tap Start printing and post the count. The meter reading and photo can still be added, but are not asked for. Jobs without a reading are left out of the meter checks."}</p>
+        <p className="mini" style={{ margin: 0 }}>Only the super admin can change this.</p>
+      </div>
+    </section>
   );
 }
 

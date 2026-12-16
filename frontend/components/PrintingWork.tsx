@@ -17,6 +17,8 @@ export function PrintingWork({ me, onNew, onCount }: { me: Me; onNew?: () => voi
   const exams = useData<Exam[]>("exams");
   const runs = useData<Run[]>("prints");
   const others = useData<Other[]>("other-prints");
+  const rules = useData<{ meter_required: boolean }>("print-rules");
+  const need = !!rules.data?.meter_required;
   const reload = () => { exams.reload(); runs.reload(); others.reload(); };
   const done = new Set((runs.data ?? []).filter((r) => r.done_at).map((r) => r.exam));
   const todo = (exams.data ?? []).filter((e) => !done.has(e.id) && !e.closed_at);
@@ -36,8 +38,8 @@ export function PrintingWork({ me, onNew, onCount }: { me: Me; onNew?: () => voi
   return (
     <>
       <ErrorNote error={exams.error || runs.error} />
-      <p className="mini" style={{ margin: 0 }}>Tap <b>Start printing</b> for a class, then <b>Finished, post count</b> to send it to the store. The meter reading and photo are optional.</p>
-      {todo.length ? groups.map(([title, list]) => <JobGroup key={title} title={title} exams={list} runs={runs.data ?? []} me={me} onDone={reload} />)
+      <p className="mini" style={{ margin: 0 }}>Tap <b>Start printing</b> for a class, then <b>Finished, post count</b> to send it to the store. {need ? "Enter the copier meter reading and take a photo of it before and after each job." : "The meter reading and photo are optional."}</p>
+      {todo.length ? groups.map(([title, list]) => <JobGroup key={title} title={title} exams={list} runs={runs.data ?? []} me={me} need={need} onDone={reload} />)
         : <EmptyCard icon="printer">Nothing to print right now. {onNew ? <>Place an order and each class appears here to print. <button type="button" className="ghost" onClick={onNew}>New order</button></> : "New orders appear here."}</EmptyCard>}
       <OtherPrinting onDone={reload} />
       {me.role === "printer" && <section className="panel"><h3>My printing report</h3>
@@ -50,7 +52,7 @@ export function PrintingWork({ me, onNew, onCount }: { me: Me; onNew?: () => voi
 }
 
 /** One order (a term exam or a single exam) with a compact row for each class still to print. */
-function JobGroup({ title, exams, runs, me, onDone }: { title: string; exams: Exam[]; runs: Run[]; me: Me; onDone: () => void }) {
+function JobGroup({ title, exams, runs, me, need, onDone }: { title: string; exams: Exam[]; runs: Run[]; me: Me; need: boolean; onDone: () => void }) {
   const total = exams.reduce((n, e) => n + (e.ordered_qty || 0), 0);
   const going = exams.filter((e) => runs.some((r) => r.exam === e.id && !r.done_at)).length;
   return (
@@ -59,7 +61,7 @@ function JobGroup({ title, exams, runs, me, onDone }: { title: string; exams: Ex
         <div><h3>{title}</h3><div className="mini">{exams.length} {exams.length === 1 ? "class" : "classes"} to print · {fmt(total)} copies · ordered {when(exams[0].created_at)}{going ? ` · ${going} printing now` : ""}</div></div>
       </header>
       <div className="jobrows">
-        {exams.map((e) => <JobRow key={e.id} exam={e} me={me} run={runs.find((r) => r.exam === e.id && !r.done_at)} onDone={onDone} />)}
+        {exams.map((e) => <JobRow key={e.id} exam={e} me={me} need={need} run={runs.find((r) => r.exam === e.id && !r.done_at)} onDone={onDone} />)}
       </div>
     </section>
   );
@@ -68,9 +70,12 @@ function JobGroup({ title, exams, runs, me, onDone }: { title: string; exams: Ex
 const classOf = (name: string) => { const i = name.lastIndexOf(" · "); return i >= 0 ? name.slice(i + 3) : name; };
 const orderOf = (name: string) => { const i = name.lastIndexOf(" · "); return i >= 0 ? name.slice(0, i) : name; };
 
-function JobRow({ exam, run, me, onDone }: { exam: Exam; run?: Run; me: Me; onDone: () => void }) {
+function JobRow({ exam, run, me, need, onDone }: { exam: Exam; run?: Run; me: Me; need: boolean; onDone: () => void }) {
   const [photo, setPhoto] = useState<Blob | null>(null);
-  const [meter, setMeter] = useState(false);
+  const [open, setMeter] = useState(false);
+  const meter = open;
+  const opt = need ? "" : " (optional)";
+  const needPhoto = () => { if (need && !photo) throw new Error("Take a photo of the meter first."); };
   const [posting, setPosting] = useState(false);
   const [split, setSplit] = useState<Split>(exam.classes ?? {});
   const { busy, run: act } = useAction();
@@ -87,19 +92,21 @@ function JobRow({ exam, run, me, onDone }: { exam: Exam; run?: Run; me: Me; onDo
     <form className="jobrow" onSubmit={async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
-      const ok = await act(() => api("prints", { form: toForm({ exam: exam.id, meter_before: f.get("meter_before") || "", photo_before: photo }) }), `${label}: printing started. Post the count when it is finished.`);
+      const ok = await act(async () => { needPhoto(); return api("prints", { form: toForm({ exam: exam.id, meter_before: f.get("meter_before") || "", photo_before: photo }) }); }, `${label}: printing started. Post the count when it is finished.`);
       if (ok) { setPhoto(null); setMeter(false); onDone(); }
     }}>
       <div className="jobline">
         {info}
         <div className="jobacts">
-          {!meter && <button type="button" className="linkish" onClick={() => setMeter(true)}>+ Meter reading</button>}
-          <button className="jobbtn" disabled={busy}><T>Start printing</T></button>
+          {!meter && !need && <button type="button" className="linkish" onClick={() => setMeter(true)}>+ Meter reading</button>}
+          {need && !meter
+            ? <button type="button" className="jobbtn" onClick={() => setMeter(true)}>Start printing</button>
+            : <button className="jobbtn" disabled={busy}><T>{need ? "Start" : "Start printing"}</T></button>}
         </div>
       </div>
       {meter && <div className="jobmore">
-        <label>Meter before (optional)<input name="meter_before" type="number" min={0} inputMode="numeric" placeholder="Read it off the copier" /></label>
-        <PhotoInput id={`pb-${exam.id}`} label="Photo of the meter (optional)" value={photo} onChange={setPhoto} />
+        <label>Meter before{opt}<input name="meter_before" type="number" min={0} inputMode="numeric" required={need} placeholder="Read it off the copier" /></label>
+        <PhotoInput id={`pb-${exam.id}`} label={`Photo of the meter${opt}`} value={photo} onChange={setPhoto} />
       </div>}
     </form>
   );
@@ -112,7 +119,7 @@ function JobRow({ exam, run, me, onDone }: { exam: Exam; run?: Run; me: Me; onDo
     <form className="jobrow going" onSubmit={async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
-      const ok = await act(() => api(`prints/${run.id}/finish`, { form: toForm({ qty: f.get("qty"), spoilt: f.get("spoilt") || 0, meter_after: f.get("meter_after") || "", photo_after: photo, classes: exam.level ? "" : splitForm(split) }) }), `${label}: sent to the store`);
+      const ok = await act(async () => { needPhoto(); return api(`prints/${run.id}/finish`, { form: toForm({ qty: f.get("qty"), spoilt: f.get("spoilt") || 0, meter_after: f.get("meter_after") || "", photo_after: photo, classes: exam.level ? "" : splitForm(split) }) }); }, `${label}: sent to the store`);
       if (ok) { setPhoto(null); setPosting(false); onDone(); }
     }}>
       <div className="jobline">
@@ -127,9 +134,9 @@ function JobRow({ exam, run, me, onDone }: { exam: Exam; run?: Run; me: Me; onDo
           <label>Spoilt sheets<input name="spoilt" type="number" min={0} inputMode="numeric" defaultValue={0} /></label>
         </div>
         {!exam.level && <ClassSplit value={split} onChange={setSplit} totalName="qty" />}
-        {!meter ? <div><button type="button" className="linkish" onClick={() => setMeter(true)}>+ Meter reading after (optional)</button></div> : <div className="grid2">
-          <label>Meter after (optional)<input name="meter_after" type="number" min={0} inputMode="numeric" placeholder={run.meter_before != null ? `Before was ${fmt(run.meter_before)}` : "Read it off the copier"} /></label>
-          <PhotoInput id={`pa-${exam.id}`} label="Photo of the meter (optional)" value={photo} onChange={setPhoto} />
+        {!meter && !need ? <div><button type="button" className="linkish" onClick={() => setMeter(true)}>+ Meter reading after (optional)</button></div> : <div className="grid2">
+          <label>Meter after{opt}<input name="meter_after" type="number" min={0} inputMode="numeric" required={need} placeholder={run.meter_before != null ? `Before was ${fmt(run.meter_before)}` : "Read it off the copier"} /></label>
+          <PhotoInput id={`pa-${exam.id}`} label={`Photo of the meter${opt}`} value={photo} onChange={setPhoto} />
         </div>}
         <div className="row" style={{ gap: 8 }}><button disabled={busy}><T>Send to store</T></button><button type="button" className="ghost" onClick={() => setPosting(false)}>Not yet</button></div>
       </div>}

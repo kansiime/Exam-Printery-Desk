@@ -661,6 +661,7 @@ class BranchSettings(models.Model):
     other_price = models.PositiveIntegerField(null=True, blank=True, help_text="Any exam not for a class (e.g. secondary mocks)")
     copiers = models.JSONField(default=list, blank=True, help_text="Names of the branch's copiers; printers pick one")
     smart = models.JSONField(default=dict, blank=True, help_text="Smart checks limits changed from their defaults")
+    meter_required = models.BooleanField(default=False, help_text="Printing needs the copier meter reading and a photo, before and after (set by the super admin)")
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(USER, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     history = HistoricalRecords()
