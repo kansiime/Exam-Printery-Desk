@@ -64,6 +64,7 @@ api = [
     path("series/<int:series_id>/close/", term_close.close_series),
     path("leftover-counts/", term_close.leftover_counts),
     path("class-sheet/", class_sheet.class_sheet),
+    path("class-sheet/excel/", class_sheet.class_sheet_excel),
     path("printed/", term_printing.printing_report),
     path("printed/excel/", term_printing.printing_excel),
     path("term-dates/", term_printing.term_dates_view),

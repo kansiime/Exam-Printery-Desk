@@ -1,19 +1,23 @@
 "use client";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
-import { EmptyCard, ErrorNote, PageHead } from "@/components/ui";
+import { EmptyCard, ErrorNote, PageHead, useToast } from "@/components/ui";
+import { download } from "@/lib/api";
 import { Icon } from "@/components/icons";
-import { fmt, when } from "@/lib/format";
+import { fmt, ugx, when } from "@/lib/format";
 import { useData } from "@/lib/session";
 
-type Fig = { ordered: number; printed: number; counted: number; issued: number; returned: number; sold: number; in_store: number; with_sales: number };
+type Fig = { ordered: number; printed: number; counted: number; issued: number; returned: number; sold: number; in_store: number; with_sales: number; value: number };
+type Sale = { date: string; school: string; sales: string; exam: string; classes: string; copies: number; price: number; amount: number;
+  paid_now: number; paid_later: number; owes: number; method: string; note_no: string; discount: string };
+type SaleTotal = { copies: number; amount: number; paid_now: number; paid_later: number; owes: number };
 type Row = Fig & { level: string; label: string };
 type Step = { at: string; who: string; what: string; qty: number; exam: string; classes: string; extra: string };
 type Sheet = { choices: { series: { key: string; title: string }[]; exams: { key: string; title: string }[] }; key: string;
-  title: string; subtitle: string; rows: Row[]; totals: Fig | null; steps: Step[] };
+  title: string; subtitle: string; rows: Row[]; totals: Fig | null; steps: Step[]; sales: Sale[]; sales_total: SaleTotal };
 
 const COLS: [keyof Fig, string][] = [["ordered", "Ordered"], ["printed", "Printed"], ["counted", "Counted"], ["issued", "Issued"],
-  ["returned", "Returned"], ["sold", "Sold"], ["in_store", "In store"], ["with_sales", "With sales"]];
+  ["returned", "Returned"], ["sold", "Sold"], ["in_store", "In store"], ["with_sales", "With sales"], ["value", "Sales value"]];
 const FLOW: [keyof Fig, string][] = [["ordered", "Ordered"], ["printed", "Printed"], ["counted", "Counted in store"], ["issued", "Issued to sales"],
   ["returned", "Returned"], ["sold", "Sold"]];
 
@@ -26,10 +30,13 @@ function WhatWasDone() {
   const d = useData<Sheet>(`class-sheet${pick ? `?${pick}` : ""}`);
   const s = d.data;
   const t = s?.totals;
+  const toast = useToast();
+  const file = (pdf: boolean) => s && download(`class-sheet/excel/?${s.key}${pdf ? "&file=pdf" : ""}`, `what-was-done.${pdf ? "pdf" : "xlsx"}`).catch((e) => toast(e.message));
+  const manyExams = !!s?.sales.some((x) => x.exam);
   return (
     <>
       <ErrorNote error={d.error} />
-      <PageHead title="What was done" sub="One exam from order to sale, class by class: what was ordered, printed, counted in the store, issued, returned and sold, then every step with who did it and when. Print it or save it as PDF." />
+      <PageHead title="What was done" sub="One exam from order to sale, class by class: what was ordered, printed, counted in the store, issued, returned and sold, every sale with its date, classes and amount, then every step with who did it and when. Download it as Excel or PDF, or print it." />
       {s && !s.key && <EmptyCard icon="inbox">No exams ordered yet.</EmptyCard>}
       {s?.key && <>
         <div className="sheet-bar noprint">
@@ -39,7 +46,11 @@ function WhatWasDone() {
               {!!s.choices.exams.length && <optgroup label="Other exams">{s.choices.exams.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</optgroup>}
             </select>
           </label>
-          <button type="button" onClick={() => window.print()}><Icon name="printer" size={16} />Print or save PDF</button>
+          <div className="sheet-files">
+            <button type="button" onClick={() => file(false)}>Download Excel</button>
+            <button type="button" className="ghost" onClick={() => file(true)}>PDF</button>
+            <button type="button" className="ghost" onClick={() => window.print()}><Icon name="printer" size={16} />Print</button>
+          </div>
         </div>
 
         <article className="sheet">
@@ -69,6 +80,27 @@ function WhatWasDone() {
             </table></div>
           ) : <p className="mini">Nothing recorded yet.</p>}
           {s.rows.some((r) => r.level === "-") && <p className="mini">“Not split by class” holds numbers entered without the optional Baby to P.7 split.</p>}
+
+          <h3>What was sold</h3>
+          {s.sales.length ? (
+            <div className="sheet-scroll"><table className="sheet-table sales">
+              <thead><tr><th>Date</th><th>School</th><th>Sold by</th>{manyExams && <th>Exam</th>}<th>Classes</th><th>Copies</th><th>Amount</th><th>Paid</th><th>Still owed</th></tr></thead>
+              <tbody>
+                {s.sales.map((x, i) => (
+                  <tr key={i}>
+                    <td>{when(x.date)}</td><th>{x.school}</th><td>{x.sales}</td>{manyExams && <td>{x.exam}</td>}
+                    <td className="cls">{x.classes}</td><td>{fmt(x.copies)}</td>
+                    <td title={`${fmt(x.copies)} × ${fmt(x.price)}`}>{fmt(x.amount)}</td>
+                    <td title={x.paid_later ? `${fmt(x.paid_now)} at the visit, ${fmt(x.paid_later)} later · ${x.method}` : x.method}>{fmt(x.paid_now + x.paid_later)}</td>
+                    <td className={x.owes > 0 ? "gap" : ""}>{x.owes > 0 ? fmt(x.owes) : "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr><th>Total</th><td colSpan={manyExams ? 4 : 3}>{s.sales.length} sale{s.sales.length === 1 ? "" : "s"}</td><td>{fmt(s.sales_total.copies)}</td>
+                <td>{fmt(s.sales_total.amount)}</td><td>{fmt(s.sales_total.paid_now + s.sales_total.paid_later)}</td><td>{fmt(s.sales_total.owes)}</td></tr></tfoot>
+            </table></div>
+          ) : <p className="mini">Nothing sold yet.</p>}
+          {!!s.sales.length && <p className="mini">Sales worth {ugx(s.sales_total.amount)}, {ugx(s.sales_total.paid_now + s.sales_total.paid_later)} paid, {ugx(s.sales_total.owes)} still owed. Amounts in UGX.</p>}
 
           <h3>Step by step</h3>
           {s.steps.length ? (

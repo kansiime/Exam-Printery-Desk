@@ -648,6 +648,12 @@ ul.spick-list button:hover, ul.spick-list button:focus-visible { background: var
 .sheet-bar { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .sheet-bar label { margin: 0; min-width: 240px; }
 .sheet-bar button { display: inline-flex; align-items: center; gap: 8px; }
+.sheet-files { display: flex; gap: 8px; flex-wrap: wrap; }
+.sheet-table.sales td, .sheet-table.sales th { text-align: left; }
+.sheet-table.sales td:nth-last-child(-n+4) { text-align: right; }
+.sheet-table.sales tfoot td { text-align: right; }
+.sheet-table.sales tfoot td:nth-child(2) { text-align: left; font-weight: 400; color: var(--muted); }
+.sheet-table td.cls { white-space: normal; min-width: 90px; color: var(--muted); }
 .sheet { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: grid; gap: 14px; box-shadow: var(--shadow); min-width: 0; }
 .sheet h3 { margin: 6px 0 0; }
 .sheet-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border-bottom: 2px solid var(--ink); padding-bottom: 10px; }

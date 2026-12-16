@@ -5,6 +5,7 @@ A term exam is already one print order per class. Any other exam can carry an op
 at each step; numbers entered without a split show on a "Not split by class" line, so totals always add up.
 """
 from collections import defaultdict
+from datetime import date, datetime
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -15,7 +16,7 @@ from .models import LEVELS, Exam, ExamSeries, Issue, Level, PrintRun, Return, St
 from .permissions import OWNER, roles
 
 LABEL = dict(Level.choices)
-STAGES = ["ordered", "printed", "counted", "issued", "returned", "sold"]
+STAGES = ["ordered", "printed", "counted", "issued", "returned", "sold", "value"]  # value: what the copies sold were worth (UGX)
 UNSPLIT = "-"
 
 
@@ -33,6 +34,7 @@ def sheet_for(exams, title, subtitle=""):
     by_id = {e.id: e for e in exams}
     table = defaultdict(lambda: dict.fromkeys(STAGES, 0))
     steps = []
+    sales = []
 
     def put(stage, exam, total, classes):
         total = total or 0
@@ -72,11 +74,22 @@ def sheet_for(exams, title, subtitle=""):
         e = by_id[x.exam_id]
         put("returned", e, x.qty, x.classes)
         step(x.created_at, _who(x), f"Returned by {x.sales.display_name}", x.qty, e, x.classes)
-    for v in Visit.objects.filter(exam_id__in=ids).select_related("sales", "school"):
+    for v in Visit.objects.filter(exam_id__in=ids).select_related("sales", "school").prefetch_related("payments"):
         e = by_id[v.exam_id]
+        # A rejected discount means the set price applies (as on the school's account).
+        price = e.price if v.price_status == Visit.PriceStatus.REJECTED else v.price
+        amount = v.copies * price
+        paid_later = sum(p.amount for p in v.payments.all())
         put("sold", e, v.copies, v.classes)
+        put("value", e, amount, {c: n * price for c, n in (v.classes or {}).items()})
         step(v.created_at, v.sales.display_name, f"Sold to {v.school.name}", v.copies, e, v.classes,
-             f"paid UGX {v.paid:,} of {v.copies * v.price:,}")
+             f"UGX {amount:,}, paid {v.paid + paid_later:,}")
+        sales.append({"date": v.date.isoformat(), "school": v.school.name, "sales": v.sales.display_name,
+                      "exam": e.name if len(exams) > 1 else "",
+                      "classes": LABEL[e.level] if e.level else (_split_text(v.classes or {}) or "Not split"),
+                      "copies": v.copies, "price": price, "amount": amount, "paid_now": v.paid, "paid_later": paid_later,
+                      "owes": amount - v.paid - paid_later, "method": v.get_method_display(), "note_no": v.note_no,
+                      "discount": v.price_status if v.price_status != Visit.PriceStatus.OK else ""})
 
     rows = []
     for code in LEVELS + [UNSPLIT]:
@@ -87,9 +100,12 @@ def sheet_for(exams, title, subtitle=""):
         r["in_store"] = r["counted"] - r["issued"] + r["returned"]
         r["with_sales"] = r["issued"] - r["returned"] - r["sold"]
     steps.sort(key=lambda s: s["at"])
+    sales.sort(key=lambda x: (x["date"], x["school"]))
+    sales_total = {k: sum(x[k] for x in sales) for k in ("copies", "amount", "paid_now", "paid_later", "owes")}
     for s in steps:
         s["at"] = timezone.localtime(s["at"]).isoformat()
-    return {"title": title, "subtitle": subtitle, "rows": rows, "totals": totals, "steps": steps}
+    return {"title": title, "subtitle": subtitle, "rows": rows, "totals": totals, "steps": steps,
+            "sales": sales, "sales_total": sales_total}
 
 
 def choices():
@@ -117,3 +133,31 @@ def class_sheet(request):
         return Response({"choices": pick, "key": "", "title": "", "subtitle": "", "rows": [], "totals": None, "steps": []})
     k, v = key.split("=")
     return Response({"choices": pick, "key": key, **_sheet_by(k, int(v))})
+
+
+@api_view(["GET"])
+@permission_classes([roles(OWNER)])
+def class_sheet_excel(request):
+    """The same sheet as an Excel file (or ?file=pdf): by class, sales, steps."""
+    from .series import Book, xlsx
+    k = next((k for k in ("series", "exam") if request.GET.get(k, "").isdigit()), None)
+    if not k:
+        return Response({"detail": "Choose an exam."}, status=400)
+    d = _sheet_by(k, int(request.GET[k]))
+    b = Book()
+    cols = [("ordered", "Ordered"), ("printed", "Printed"), ("counted", "Counted in store"), ("issued", "Issued to sales"),
+            ("returned", "Returned"), ("sold", "Sold"), ("in_store", "In store now"), ("with_sales", "With sales now"), ("value", "Sales value (UGX)")]
+    b.sheet("By class", ["Class"] + [c[1] for c in cols], [[r["label"]] + [r[c[0]] for c in cols] for r in d["rows"]],
+            total=True, note=f"{d['title']}: class by class" + (f" ({d['subtitle']})" if d["subtitle"] else ""))
+    many = any(x["exam"] for x in d["sales"])
+    b.sheet("Sales", ["Date", "School", "Sold by"] + (["Exam"] if many else []) +
+            ["Classes", "Copies", "Price", "Amount (UGX)", "Paid at the visit", "Paid later", "Still owed", "Paid by", "Delivery note"],
+            [[date.fromisoformat(x["date"]).strftime("%d %b %Y"), x["school"], x["sales"]] + ([x["exam"]] if many else []) +
+             [x["classes"], x["copies"], x["price"], x["amount"], x["paid_now"], x["paid_later"], x["owes"], x["method"], x["note_no"]]
+             for x in d["sales"]], total=True, note="Every sale: which date, which school, which classes and the amount")
+    many = any(x["exam"] for x in d["steps"])
+    b.sheet("Step by step", ["When", "What", "Copies"] + (["Exam"] if many else []) + ["Classes", "By", "Details"],
+            [[datetime.fromisoformat(x["at"]).strftime("%d %b %Y %H:%M"), x["what"], x["qty"]] + ([x["exam"]] if many else []) +
+             [x["classes"], x["who"], x["extra"]] for x in d["steps"]], note="Who did what, and when")
+    safe = "".join(ch if ch.isalnum() else "-" for ch in d["title"]).strip("-").lower()[:60] or "exam"
+    return xlsx(b.wb, f"what-was-done-{safe}.xlsx", request, f"What was done: {d['title']}", d["subtitle"])

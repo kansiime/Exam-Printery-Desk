@@ -68,3 +68,25 @@ def test_term_exam_sheet_is_class_by_class(api, team):
     d = api["owner"].get(f"/api/class-sheet/?series={r.data['id']}").data
     assert [(x["label"], x["ordered"]) for x in d["rows"]] == [("P.1", 30), ("P.7", 50)]
     assert d["steps"][0]["classes"] == "" and d["steps"][0]["exam"]
+
+
+def test_sales_list_and_excel(api, team):
+    exam = flow_with_classes(api, team)
+    d = api["owner"].get(f"/api/class-sheet/?exam={exam['id']}").data
+    assert len(d["sales"]) == 1
+    sale = d["sales"][0]
+    assert (sale["date"], sale["school"], sale["classes"], sale["copies"], sale["amount"], sale["owes"]) == \
+        ("2026-11-20", "Kisubi PS", "P.7 25", 25, 25000, 0)
+    assert d["sales_total"]["amount"] == 25000
+    rows = {r["level"]: r for r in d["rows"]}
+    assert rows["P7"]["value"] == 25000 and d["totals"]["value"] == 25000
+    r = api["owner"].get(f"/api/class-sheet/excel/?exam={exam['id']}")
+    assert r.status_code == 200 and r["Content-Disposition"].endswith('.xlsx"')
+    from io import BytesIO
+    from openpyxl import load_workbook
+    wb = load_workbook(BytesIO(r.content))
+    assert wb.sheetnames == ["By class", "Sales", "Step by step"]
+    assert any("Kisubi PS" in str(c.value) for row in wb["Sales"].iter_rows() for c in row)
+    pdf = api["owner"].get(f"/api/class-sheet/excel/?exam={exam['id']}&file=pdf")
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+    assert api["sales"].get(f"/api/class-sheet/excel/?exam={exam['id']}").status_code == 403
