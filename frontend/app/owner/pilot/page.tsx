@@ -8,8 +8,8 @@ import { useData } from "@/lib/session";
 
 const DAYS: { day: string; tasks: string[] }[] = [
   { day: "Before day 1", tasks: ["Create every worker's account on Team (with phone numbers)", "Each worker signs in on their own phone and reads the guide",
-    "Everyone taps the bell and turns on alerts", "Set commission rates for sales people on Team", "Have sticker paper ready if you will use QR codes"] },
-  { day: "Day 1: printing and counting", tasks: ["Post one real print order", "Printer records meter before and after, with photos", "Store keeper counts and records the serial range",
+    "Everyone taps the bell and turns on alerts", "Set commission rates for sales people on Team"] },
+  { day: "Day 1: printing and counting", tasks: ["Post one real print order", "Store keeper folds and counts the copies",
     "Write the same figures on paper as you normally do", "Compare on this page: printed and counted"] },
   { day: "Day 2–4: selling", tasks: ["Store issues copies to sales people; they accept on their phones", "Sales people record every school with delivery note photos",
     "Each evening: sales people close their day, store keeper confirms", "Cash goes to the store keeper, then to you; confirm it in the app"] },
