@@ -23,12 +23,11 @@ const WEEKLY: Tab = { href: "/reports/weekly", label: "Weekly reports", short: "
 // A branch manager runs one branch with the owner's screens for it.
 const MANAGER: Tab[] = [
     { href: "/owner", label: "Overview", short: "Home", icon: "home" },
-    { href: "/owner/series", label: "Term exams", short: "Terms", icon: "inbox" },
+    { href: "/owner/series", label: "Printing", short: "Print", icon: "printer" },
     { href: "/owner/printed", label: "Printed per term", short: "Printed", icon: "printer" },
     { href: "/owner/sheet", label: "What was done", short: "Sheet", icon: "receipt" },
     { href: "/owner/fraud", label: "Fraud checks", short: "Checks", icon: "shield" },
     { href: "/owner/smart", label: "Smart checks", short: "Smart", icon: "spark" },
-    { href: "/print", label: "Printing", short: "Print", icon: "printer" },
     { href: "/store", label: "Store", short: "Store", icon: "box" },
     { href: "/debts", label: "Debts", short: "Debts", icon: "receipt" },
     { href: "/cash", label: "Cash", short: "Cash", icon: "coins" },

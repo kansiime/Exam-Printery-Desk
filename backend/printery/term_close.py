@@ -69,7 +69,7 @@ def term_check(series, L=None):
             block(f"{name}: printing was started but never finished", L.name(open_run.created_by_id),
                   "Finish the printing job with the meter reading, or cancel it.", "/print")
         elif not run:
-            block(f"{name}: never printed", "Manager", "Print it, or cancel this order if it is no longer needed.", "/owner/series")
+            block(f"{name}: never printed", "Manager", "Print it, or cancel this order if it is no longer needed.", "/owner/series?tab=exams")
         elif not receipt:
             block(f"{name}: printed but the store never counted it", stores, "Fold and count the copies, then confirm the count.", "/store")
         for x in L.issues:
@@ -207,12 +207,12 @@ def close_series(request, series_id):
         if report["gaps"]:
             body = " ".join(g["detail"] for g in report["gaps"]) + f" {me} accepted this: {note}"
             tell(people(OWNER, level=Notification.Level.URGENT), f"{series.title} closed with copies not accounted for", body,
-                 "/owner/series", Notification.Level.URGENT, exclude=request.user)
+                 "/owner/series?tab=exams", Notification.Level.URGENT, exclude=request.user)
         else:
             c = report["copies"]
             tell(people(OWNER), f"{series.title} closed: every copy accounted for",
                  f"{c['sold']:,} sold, {c['leftover_counted']:,} left in the store. Schools owe {ugx(report['money']['debt'])}.",
-                 "/owner/series", exclude=request.user)
+                 "/owner/series?tab=exams", exclude=request.user)
         return Response(series.close_report)
 
     if action == "reopen":
@@ -226,7 +226,7 @@ def close_series(request, series_id):
             series.close_note = f"{series.close_note}\nReopened by {me} on {stamp}: {note}".strip()
             series.closed_at, series.closed_by = None, None
             series.save(update_fields=["closed_at", "closed_by", "close_note"])
-        tell(people(OWNER, level=Notification.Level.URGENT), f"{me} reopened {series.title}", note, "/owner/series",
+        tell(people(OWNER, level=Notification.Level.URGENT), f"{me} reopened {series.title}", note, "/owner/series?tab=exams",
              Notification.Level.URGENT, exclude=request.user)
         return Response(term_check(series))
     return Response({"action": "Choose start, close or reopen."}, status=400)
@@ -260,13 +260,13 @@ def leftover_counts(request):
     LeftoverCount.objects.create(exam=exam, counted=counted, expected=expected, created_by=request.user)
     name = f"{exam.series.title} · {label_of(exam)}"
     if counted == expected:
-        tell(people(OWNER), f"{request.user.display_name} did the final count of {name}", "It matches the records.", "/owner/series",
+        tell(people(OWNER), f"{request.user.display_name} did the final count of {name}", "It matches the records.", "/owner/series?tab=exams",
              exclude=request.user)
         return Response({"matched": True})
     diff = expected - counted
     tell(people(OWNER, level=Notification.Level.URGENT), f"Final count doesn't match: {name}",
          f"The store should have {expected:,} copies left; {request.user.display_name} counted {counted:,} "
          f"({abs(diff):,} {'missing' if diff > 0 else 'extra'}). Count again together, or accept it when closing.",
-         "/owner/series", Notification.Level.URGENT)
+         "/owner/series?tab=exams", Notification.Level.URGENT)
     return Response({"matched": False, "detail": "Your count doesn't match the records. The manager has been told. "
                                                  "Count again carefully; if it still differs, the manager will decide."})

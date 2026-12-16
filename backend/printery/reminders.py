@@ -210,7 +210,7 @@ def branch_reminders(now=None):
         if not series.closing_started_at:
             if series.exam_date and series.exam_date <= today - timedelta(days=14):
                 send(owners, f"Close {series.title}?", f"The exam was on {series.exam_date:%d %b}. Start closing on the Term exams screen "
-                     "so every copy and every shilling is accounted for.", "/owner/series", ACTION, f"rem:termclose:{series.id}")
+                     "so every copy and every shilling is accounted for.", "/owner/series?tab=exams", ACTION, f"rem:termclose:{series.id}")
             continue
         if now - series.closing_started_at < 24 * H:
             continue
@@ -219,13 +219,13 @@ def branch_reminders(now=None):
             todo = "; ".join(f"{b['what']} ({b['who']})" for b in check["blockers"][:3])
             more = len(check["blockers"]) - 3
             send(owners, f"{series.title} is still not closed", todo + (f"; and {more} more." if more > 0 else "."),
-                 "/owner/series", ACTION, f"rem:termclosing:{series.id}:{today}")
+                 "/owner/series?tab=exams", ACTION, f"rem:termclosing:{series.id}:{today}")
             if any("final count" in b["what"] for b in check["blockers"]):
                 send(store, f"Final count for {series.title} is not finished", "Count the copies left of each class on the Store screen.",
                      "/store", ACTION, f"rem:termcount:{series.id}:{today}")
         else:
             send(owners, f"{series.title} is ready to close", "Everything is accounted for. Close it on the Term exams screen.",
-                 "/owner/series", ACTION, f"rem:termready:{series.id}")
+                 "/owner/series?tab=exams", ACTION, f"rem:termready:{series.id}")
 
     # 9. Requests for more copies waiting a day: schools are waiting for an answer
     from .copy_requests import class_name

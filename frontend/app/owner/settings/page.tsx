@@ -103,7 +103,7 @@ function PriceCard({ r, showBranch, onSaved }: { r: Row; showBranch: boolean; on
         <div className="grid3">{input("other_price", "Exams not for a class, e.g. S.4 mocks (UGX)")}</div>
         <div><button disabled={busy}>Save prices</button></div>
         <p className="mini" style={{ margin: 0 }}>
-          New orders use these prices. A term exam already running keeps its own prices; change one on <Link href="/owner/series">Term exams</Link> → Prices.
+          New orders use these prices. A term exam already running keeps its own prices; change one on <Link href="/owner/series?tab=exams">Printing → Term exams</Link> → Prices.
           Sales already made keep the price they were sold at.{r.updated_by ? ` Last changed by ${r.updated_by}, ${when(r.updated_at)}.` : ""}
         </p>
       </form>

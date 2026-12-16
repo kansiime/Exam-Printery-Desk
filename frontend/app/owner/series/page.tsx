@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { DataTable, Disclosure, EmptyCard, ErrorNote, PageHead, Pill, useAction, useToast } from "@/components/ui";
 import { api, download } from "@/lib/api";
 import { fmt, ugx, when } from "@/lib/format";
-import { useData } from "@/lib/session";
+import { type Me, useData } from "@/lib/session";
+import { PrintingWork } from "@/components/PrintingWork";
 
 const CLASSES: [string, string][] = [
   ["B", "Baby class"], ["M", "Middle class"], ["T", "Top class"], ["P1", "P.1"], ["P2", "P.2"],
@@ -34,23 +36,56 @@ type Detail = Series & { orders: { order_no: number; created_at: string; by: str
 type Line = { level: string; qty: number };
 
 export default function SeriesPage() {
-  return <Shell allow={["owner"]}>{() => <TermExams />}</Shell>;
+  return <Suspense fallback={null}><Shell allow={["owner"]}>{(me) => <PrintingPage me={me} />}</Shell></Suspense>;
 }
 
-function TermExams() {
+type Tab = "print" | "order" | "exams";
+const TAB_NAMES: Tab[] = ["print", "order", "exams"];
+
+/** One place for printing: order a term exam, print each class (meter before and after), and follow every order. */
+function PrintingPage({ me }: { me: Me }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const asked = params.get("tab") as Tab | null;
+  const [tab, setTabState] = useState<Tab>(asked && TAB_NAMES.includes(asked) ? asked : "print");
+  const [waiting, setWaiting] = useState<number | null>(null);
   const list = useData<Series[]>("series");
+  useEffect(() => { if (asked && TAB_NAMES.includes(asked)) setTabState(asked); }, [asked]);
+  const setTab = useCallback((t: Tab) => { setTabState(t); router.replace(`/owner/series?tab=${t}`, { scroll: false }); }, [router]);
+  const onCount = useCallback((n: number) => setWaiting(n), []);
+  const rows = list.data ?? [];
+  return (
+    <>
+      <ErrorNote error={list.error} />
+      <PageHead title="Printing" sub="Order an exam, print each class, then follow it to the store and the schools. Steps: 1. New order (copies for each class) → 2. To print (meter reading and photo before and after) → the store counts the copies." />
+      <div className="seg print-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === "print"} className={tab === "print" ? "on" : ""} onClick={() => setTab("print")}>
+          To print{waiting ? <span className="tabcount">{waiting}</span> : null}</button>
+        <button type="button" role="tab" aria-selected={tab === "order"} className={tab === "order" ? "on" : ""} onClick={() => setTab("order")}>New order</button>
+        <button type="button" role="tab" aria-selected={tab === "exams"} className={tab === "exams" ? "on" : ""} onClick={() => setTab("exams")}>
+          Term exams{rows.length ? <span className="tabcount">{rows.length}</span> : null}</button>
+      </div>
+      <div className={`tabpanel ${tab === "print" ? "on" : ""}`}><PrintingWork me={me} onNew={() => setTab("order")} onCount={onCount} /></div>
+      <div className={`tabpanel ${tab === "order" ? "on" : ""}`}>
+        <section className="panel">
+          <h3>New order</h3>
+          <p className="mini" style={{ margin: 0 }}>BOT, MOT, EOT, or another exam such as a P.7 mock. Enter the copies for each class. Each class then appears under “To print”.</p>
+          <NewSeries onDone={() => { list.reload(); setTab("print"); }} />
+        </section>
+      </div>
+      <div className={`tabpanel ${tab === "exams" ? "on" : ""}`}><TermExams list={list} onNew={() => setTab("order")} /></div>
+    </>
+  );
+}
+
+function TermExams({ list, onNew }: { list: ReturnType<typeof useData<Series[]>>; onNew: () => void }) {
   const toast = useToast();
   const [year, setYear] = useState("");
   const rows = list.data ?? [];
   const years = [...new Set(rows.map((s) => s.year))].sort((a, b) => b - a);
   return (
     <>
-      <ErrorNote error={list.error} />
-      <PageHead title="Term exams" sub="Beginning, Mid and End of Term exams, and other exams that come in during the term (mocks, tests, often for P.6 and P.7). One order prints the classes you enter. Baby class to P.3 have one price, P.4 to P.7 another. Any extra copies during the term are an extra order. Each class then goes through printing, store and sales like any print order." />
-
-      <Disclosure title="New term exam" sub="BOT, MOT, EOT or another exam (e.g. P.7 mock): copies for each class" icon="plus" primary defaultOpen={!rows.length}>
-        <NewSeries onDone={list.reload} />
-      </Disclosure>
+      <p className="mini" style={{ margin: 0 }}>Every order with each class&apos;s progress: printed, counted, issued, sold and money. Add an extra order for classes that need more copies, change prices, or close the term exam when it is finished.</p>
 
       {rows.length > 0 && (
         <section className="panel">
@@ -67,7 +102,7 @@ function TermExams() {
       )}
 
       {rows.length ? rows.map((s) => <SeriesCard key={s.id} s={s} onSaved={list.reload} />)
-        : <EmptyCard icon="inbox">No term exams yet. Use “New term exam” above for your first BOT.</EmptyCard>}
+        : <EmptyCard icon="inbox">No term exams yet. <button type="button" className="ghost" onClick={onNew}>New order</button></EmptyCard>}
     </>
   );
 }
