@@ -10,7 +10,7 @@ import { DayClosesToConfirm } from "@/components/DayClose";
 import { StoreReportDownload } from "@/components/SalesReport";
 import { RequestMoreCopies } from "@/components/CopyRequests";
 import { ClassSplit, type Split, splitBody } from "@/components/ClassSplit";
-import { IssueForm } from "@/components/IssueForm";
+import { StockMoves } from "@/components/StockMoves";
 
 type StoreExam = { id: number; name: string; level: string; numbered: boolean; counted: number | null; issued: number | null; returned: number | null; in_store: number | null;
   final_count?: boolean; to_count: boolean; printed_at: string | null; disputed?: boolean; count_again?: boolean };
@@ -80,10 +80,7 @@ function Store({ me }: { me: Me }) {
         </section>
       )}
       {(closing.data ?? []).map((c) => <FinalCount key={c.id} c={c} onDone={reload} />)}
-      <div className="split">
-        <IssueForm exams={exams.filter((e) => !e.disputed && (e.final_count || (e.in_store ?? 0) > 0))} sales={sales} onDone={reload} />
-        <ReturnForm exams={exams} sales={sales} onDone={reload} />
-      </div>
+      <StockMoves exams={exams} sales={sales} onDone={reload} />
       <DayClosesToConfirm />
       <section className="block">
         <h3>Stock</h3>
@@ -238,29 +235,3 @@ function issuePill(x: Move) {
   return <Pill cls="p-fold">{`Waiting for ${x.sales_name}'s count`}</Pill>;
 }
 
-function ReturnForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summary["sales"]; onDone: () => void }) {
-  const [who, setWho] = useState<number | null>(null);
-  const [examId, setExamId] = useState<number | null>(null);
-  const [split, setSplit] = useState<Split>({});
-  const { busy, run } = useAction();
-  const person = sales.find((s) => s.id === who) ?? sales[0];
-  const held = person ? Object.entries(person.holding).map(([id, q]) => ({ id: Number(id), q, name: exams.find((e) => e.id === Number(id))?.name ?? "Exam" })) : [];
-  const pickedId = held.find((h) => h.id === examId)?.id ?? held[0]?.id;
-  const picked = exams.find((e) => e.id === pickedId);
-  return (
-    <section className="panel"><h3>3. Receive returns</h3>
-      <form onSubmit={async (e) => {
-        e.preventDefault();
-        const form = e.currentTarget, f = new FormData(form);
-        const ok = await run(() => api("returns", { body: { sales: person!.id, exam: Number(f.get("exam")), qty: Number(f.get("qty")), classes: picked && !picked.level ? splitBody(split) : undefined } }), `Returns recorded. ${person!.name} now enters their own count; the copies are back in stock when the counts match.`);
-        if (ok) { form.reset(); setSplit({}); onDone(); }
-      }}>
-        <label>Sales person<select value={person?.id ?? ""} onChange={(e) => setWho(Number(e.target.value))}>{sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label>Exam<select name="exam" required value={pickedId ?? ""} onChange={(e) => { setExamId(Number(e.target.value)); setSplit({}); }}>{held.map((h) => <option key={h.id} value={h.id}>{h.name} (holding {fmt(h.q)})</option>)}</select></label>
-        <label>Copies returned<input name="qty" type="number" min={1} inputMode="numeric" required /></label>
-        {picked && !picked.level && <ClassSplit value={split} onChange={setSplit} totalName="qty" />}
-        <div><button disabled={busy || !held.length}><T>Receive returns</T></button></div>
-      </form>
-    </section>
-  );
-}

@@ -386,6 +386,29 @@ class IssueViewSet(CreateListViewSet):
                          "\"Handed over\"; they then count them in front of you.", "/store", Notification.Level.ACTION)
         N.check_findings()
 
+    @action(detail=False, methods=["post"])
+    def bulk(self, request):
+        """Several classes at once from the stock table: {sales, rows: [{exam, qty, serials?}]}. All or nothing."""
+        rows = [r for r in (request.data.get("rows") or []) if r and int(r.get("qty") or 0) > 0]
+        if not rows:
+            return Response({"detail": "Type the number of copies for at least one class."}, status=400)
+        errors, made = {}, []
+        with transaction.atomic():
+            for r in rows:
+                ser = self.get_serializer(data={"exam": r.get("exam"), "sales": request.data.get("sales"), "qty": r.get("qty"),
+                                                "serials": r.get("serials") or "", "classes": {}})
+                if not ser.is_valid():
+                    errors[str(r.get("exam"))] = ser.errors
+                    continue
+                self.perform_create(ser)
+                made.append(ser.data)
+            if errors:
+                transaction.set_rollback(True)
+                first = next(iter(errors.values()))
+                msg = first.get("non_field_errors", first.get("serials", first.get("qty", ["Check this class."])))
+                return Response({"detail": str(msg[0] if isinstance(msg, list) else msg), "rows": errors}, status=400)
+        return Response(made, status=201)
+
     def _keepers(self, issue):
         """Who handed the copies over: the store keeper who issued them, or every store keeper when a boss did."""
         if issue.handed_by and issue.handed_by.role == User.Role.STORE:
@@ -503,6 +526,29 @@ class ReturnViewSet(CreateListViewSet):
         N.tell([x.sales], f"{self.request.user.display_name} took back copies of {x.exam.name} from you",
                "Enter how many copies you handed back. Count them yourself.", "/field", Notification.Level.ACTION)
         N.check_findings()
+
+    @action(detail=False, methods=["post"])
+    def bulk(self, request):
+        """Several classes at once from the stock table: {sales, rows: [{exam, qty, serials?}]}. All or nothing."""
+        rows = [r for r in (request.data.get("rows") or []) if r and int(r.get("qty") or 0) > 0]
+        if not rows:
+            return Response({"detail": "Type the number of copies for at least one class."}, status=400)
+        errors, made = {}, []
+        with transaction.atomic():
+            for r in rows:
+                ser = self.get_serializer(data={"exam": r.get("exam"), "sales": request.data.get("sales"), "qty": r.get("qty"),
+                                                "serials": r.get("serials") or "", "classes": {}})
+                if not ser.is_valid():
+                    errors[str(r.get("exam"))] = ser.errors
+                    continue
+                self.perform_create(ser)
+                made.append(ser.data)
+            if errors:
+                transaction.set_rollback(True)
+                first = next(iter(errors.values()))
+                msg = first.get("non_field_errors", first.get("serials", first.get("qty", ["Check this class."])))
+                return Response({"detail": str(msg[0] if isinstance(msg, list) else msg), "rows": errors}, status=400)
+        return Response(made, status=201)
 
     @action(detail=False, methods=["post"], url_path="hand-back")
     def hand_back(self, request):
