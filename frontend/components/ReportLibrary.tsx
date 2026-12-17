@@ -35,6 +35,12 @@ export function ReportLibrary({ me, q, periodLabel, sales, store, printers, mana
       { title: "Invoices", icon: "receipt", when: "period", file: "invoices",
         text: "Every invoice given to schools, with what was paid and what is owed, totalled by school and by sales person.",
         path: (f) => `reports/invoices/?${q}${f === "pdf" ? "&file=pdf" : ""}` },
+      { title: "Cash", icon: "coins", when: "period", file: "cash",
+        text: "Where the cash is now: with each sales person, with each store keeper, waiting for you to confirm; then every cash hand-over in the period.",
+        path: (f) => `reports/cash/?${q}${f === "pdf" ? "&file=pdf" : ""}` },
+      { title: "Checks and problems", icon: "shield", when: "today", file: "checks",
+        text: "What needs a look: problems the checks found, counts that still differ, sales below price waiting for approval, and paper used.",
+        path: (f) => `reports/checks/${f === "pdf" ? "?file=pdf" : ""}` },
       { title: "Printed, issued and sold", icon: "chart", when: "period", file: "summary",
         text: "Each print order with its date, then class by class: ordered, printed, counted, issued, returned and sold, and each sales person.",
         path: (f) => `period-summary/?${per}&file=${f}` },
@@ -55,6 +61,9 @@ export function ReportLibrary({ me, q, periodLabel, sales, store, printers, mana
       { title: "Stock on hand", icon: "box", when: "today", file: "stock",
         text: "Copies in the store and with each sales person right now, class by class, with their value if sold.",
         path: (f) => `reports/stock/${f === "pdf" ? "?file=pdf" : ""}` },
+      { title: "Waiting to print", icon: "printer", when: "today", file: "waiting-to-print",
+        text: "Print orders not yet printed, oldest first, with copies, pages and about how much paper they need.",
+        path: (f) => `reports/waiting-print/${f === "pdf" ? "?file=pdf" : ""}` },
       { title: "Copies given to sales people", icon: "route", when: "period", file: "given-out",
         text: "What the store gave each sales person and took back, class by class, and every hand-over with where it is now.",
         path: (f) => `reports/given-out/?${q}${f === "pdf" ? "&file=pdf" : ""}` },
@@ -159,12 +168,22 @@ function ranges(): [string, string][] {
 }
 
 /** The store keeper's and sales person's own reports: only their own work, as PDF or Excel. */
-export function MyReports({ role }: { role: "store" | "sales" }) {
+export function MyReports({ role }: { role: "store" | "sales" | "printer" }) {
   const all = ranges();
   const [pick, setPick] = useState(0);
   const [label, q] = all[pick];
   const pdf = (f: Fmt) => (f === "pdf" ? "&file=pdf" : "");
-  const reports: Report[] = role === "sales" ? [
+  const reports: Report[] = role === "printer" ? [
+    { title: "My printing report", icon: "printer", when: "period", file: "printer-report",
+      text: "Every job you printed: copier meter before and after, copies, extra pages, spoilt sheets, other copier work, paper used and meter gaps.",
+      path: (f) => `printer-report/?${q}&file=${f}` },
+    { title: "Waiting to print", icon: "inbox", when: "today", file: "waiting-to-print",
+      text: "Print orders not yet printed, oldest first, with copies, pages, sides and about how much paper each needs.",
+      path: (f) => `reports/waiting-print/${f === "pdf" ? "?file=pdf" : ""}` },
+    { title: "What I printed", icon: "chart", when: "period", file: "my-summary",
+      text: "Class by class: copies you printed and sheets spoilt, extra orders added together.",
+      path: (f) => `period-summary/?${q}&file=${f}` },
+  ] : role === "sales" ? [
     { title: "My sales report", icon: "route", when: "period", file: "sales-report",
       text: "What you received from the store, sold to each school, collected, handed in, and what schools still owe you.",
       path: (f) => `sales-report/?${q}&file=${f}` },

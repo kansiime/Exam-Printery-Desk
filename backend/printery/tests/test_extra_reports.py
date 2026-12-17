@@ -70,3 +70,21 @@ def test_store_keeper_reports(api, team):
     g = load_workbook(BytesIO(api["store"].get("/api/reports/given-out/?period=all").content))
     assert g.sheetnames == ["By sales person", "Each hand-over"] and g["Each hand-over"].max_row > 3
     assert api["sales"].get("/api/reports/given-out/").status_code == 403
+
+
+def test_printer_and_manager_reports(api, team):
+    exam = full_flow(api, team)
+    assert sell(api, exam, copies=10, paid=5000, serials="1-10").status_code == 201
+    w = api["printer"].get("/api/reports/waiting-print/")
+    assert w.status_code == 200 and load_workbook(BytesIO(w.content)).sheetnames == ["Waiting to print"]
+    assert api["printer"].get("/api/reports/waiting-print/?file=pdf").content.startswith(b"%PDF")
+    for path in ("cash", "checks"):
+        r = api["owner"].get(f"/api/reports/{path}/?period=all")
+        assert r.status_code == 200, r.content[:200]
+        assert api["owner"].get(f"/api/reports/{path}/?file=pdf").content.startswith(b"%PDF")
+        assert api["printer"].get(f"/api/reports/{path}/").status_code == 403
+        assert api["sales"].get(f"/api/reports/{path}/").status_code == 403
+    cash = load_workbook(BytesIO(api["owner"].get("/api/reports/cash/").content))["Where the cash is"]
+    musa = [r for r in cash.iter_rows(values_only=True) if r and r[1] == "Musa"]
+    assert musa and musa[0][2] == 5000  # cash he collected
+    assert api["sales"].get("/api/reports/waiting-print/").status_code == 403

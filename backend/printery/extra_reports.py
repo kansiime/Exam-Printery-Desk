@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 
 from .invoices import invoice_list
-from .permissions import OWNER, SALES, STORE, is_boss, roles
+from .permissions import OWNER, PRINTER, SALES, STORE, is_boss, roles
 from .reports import period
 from .sales_report import label
 from .series import Book, xlsx
@@ -304,3 +304,91 @@ def given_out_report(request):
             [row for _, row in sorted(each, key=lambda t: t[0])], total=True, no_sum={"Serial numbers"},
             note="Every time copies were given out, oldest first.")
     return xlsx(b.wb, "given-out.xlsx", request, "Copies given to sales people", label(start, end))
+
+
+@api_view(["GET"])
+@permission_classes([roles(OWNER, PRINTER)])
+def waiting_print_report(request):
+    """Print orders not yet printed: what the printer still has to do, oldest order first."""
+    from .period_summary import class_of
+    L = Ledger()
+    rows = []
+    for e in sorted(L.exams.values(), key=lambda x: x.created_at):
+        if e.closed_at or L.print_for(e.id):
+            continue
+        run = L.print_for(e.id, finished_only=False)
+        pages = (e.pages or 0) * e.ordered_qty
+        rows.append([timezone.localtime(e.created_at).strftime("%d %b %Y"), class_of(e)[1], f"Order {e.order_no}" if e.order_no > 1 else "",
+                     e.ordered_qty, e.pages or "", "Both sides" if e.sides == 2 else "One side",
+                     round(pages / e.sides) if pages else "", e.note,
+                     f"Started on {run.machine} by {L.name(run.created_by_id)}" if run else "Not started"])
+    b = Book()
+    b.sheet("Waiting to print", ["Ordered", "Exam and class", "Extra order", "Copies", "Pages per copy", "Sides", "Sheets of paper (about)",
+                                 "Note", "Where it is"], rows, total=True, no_sum={"Pages per copy"},
+            note=f"Print orders not yet printed, {stamp()}, oldest first." if rows else f"Nothing is waiting to print, {stamp()}: every order is printed.")
+    return xlsx(b.wb, f"waiting-to-print-{timezone.localdate()}.xlsx", request, "Waiting to print", stamp())
+
+
+@api_view(["GET"])
+@permission_classes([roles(OWNER)])
+def cash_report(request):
+    """Where the cash is now (with each sales person, each store keeper, waiting for the manager to confirm), and every
+    hand-over in the period."""
+    start, end = period(request)
+    L = Ledger()
+    day = lambda dt: timezone.localtime(dt).date()  # noqa: E731
+    within = lambda d: (start is None or d >= start) and (end is None or d <= end)  # noqa: E731
+    b = Book()
+    people = []
+    for u in L.sales_people():
+        st = L.sales_stats(u.id)
+        people.append(["Sales person", u.display_name, st["cash_collected"], st["momo"], st["handed"], st["cash_held"], ""])
+    for k in L.store_keepers():
+        people.append(["Store keeper", k["name"], k["received"], "", k["handed"], k["held"], k["unconfirmed"]])
+    b.sheet("Where the cash is", ["Who", "Name", "Cash collected or received (UGX)", "Mobile money (UGX)", "Handed on (UGX)",
+                                  "Holding now (UGX)", "Handed on, not yet confirmed (UGX)"], people, total=True,
+            note=f"Cash {stamp()}. Sales people hand cash to the store keeper; the store keeper hands it to the manager or owner, "
+                 "who confirms it. Mobile money goes straight to the business number.")
+    b.sheet("Cash handed to the store", ["Date", "Sales person", "Amount (UGX)", "Received by"],
+            [[day(c.created_at).strftime("%d %b %Y"), L.name(c.sales_id), c.amount, L.name(c.created_by_id)]
+             for c in sorted(L.cash, key=lambda c: c.created_at) if within(day(c.created_at))], total=True,
+            note=f"Every time a sales person handed cash to the store, {label(start, end)}.")
+    b.sheet("Cash handed to the manager", ["Date", "Store keeper", "Amount (UGX)", "How", "Reference", "Confirmed"],
+            [[day(h.created_at).strftime("%d %b %Y"), L.name(h.created_by_id), h.amount, h.method, h.ref,
+              f"{day(h.confirmed_at):%d %b %Y} by {L.name(h.confirmed_by_id)}" if h.confirmed_at else "Not yet"]
+             for h in sorted(L.handovers, key=lambda h: h.created_at) if within(day(h.created_at))], total=True,
+            note=f"Every time the store handed cash to the manager or owner, {label(start, end)}.")
+    return xlsx(b.wb, f"cash-{timezone.localdate()}.xlsx", request, "Cash", f"Where the cash is, {stamp()}")
+
+
+@api_view(["GET"])
+@permission_classes([roles(OWNER)])
+def checks_report(request):
+    """Everything that needs a look: problems the checks found, counts that differ, sales below price, paper."""
+    from .services import audit
+    L = Ledger()
+    a = audit(L)
+    b = Book()
+    b.sheet("Problems found", ["How serious", "What"],
+            [["Serious" if f["level"] == "bad" else "Check", f["text"]] for f in a["findings"]],
+            note=f"What the checks found, {stamp()}, most serious first.")
+    disputes = []
+    for x in L.issues:
+        if x.disputed and not x.accepted_at:
+            disputes.append([timezone.localtime(x.created_at).strftime("%d %b %Y"), "Copies given to a sales person",
+                             L.name(x.sales_id), L.exams[x.exam_id].name if x.exam_id in L.exams else "", x.qty, x.sales_count or ""])
+    for x in L.pending_returns:
+        if x.disputed:
+            disputes.append([timezone.localtime(x.created_at).strftime("%d %b %Y"), "Copies handed back to the store",
+                             L.name(x.sales_id), L.exams[x.exam_id].name if x.exam_id in L.exams else "", x.sales_count or x.qty, x.store_try or ""])
+    b.sheet("Counts to decide", ["Date", "What", "Sales person", "Exam and class", "One count", "Other count"], disputes,
+            note="Counts that still differ after counting again. Decide each on the Store screen." if disputes else "No counts are waiting to be decided.")
+    from .models import Visit
+    pending = [v for v in L.visits if v.price_status == Visit.PriceStatus.PENDING]
+    b.sheet("Prices to approve", ["Date", "School", "Sales person", "Exam", "Copies", "Price asked (UGX)", "Set price (UGX)", "Reason"],
+            [[v.date.strftime("%d %b %Y"), v.school.name, L.name(v.sales_id), v.exam.name, v.copies, v.price, v.exam.price, v.price_reason]
+             for v in pending], note="Sales below the set price, waiting for approval." if pending else "No sale below the set price is waiting for approval.")
+    p = L.paper_stats()
+    b.sheet("Paper", ["Item", "Sheets"], [["Given to printers", p["issued"]], ["Used (from the copier meters)", p["used"]],
+                                          ["Should be left", p["left"]]], note="Paper given out against what the copier meters show was used.")
+    return xlsx(b.wb, f"checks-{timezone.localdate()}.xlsx", request, "Checks and problems", stamp())
