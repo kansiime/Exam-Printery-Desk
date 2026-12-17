@@ -65,6 +65,8 @@ api = [
     path("reports/stock/", extra_reports.stock_report),
     path("reports/schools/", extra_reports.schools_report),
     path("reports/invoices/", extra_reports.invoices_report),
+    path("reports/my-copies/", extra_reports.my_copies_report),
+    path("reports/given-out/", extra_reports.given_out_report),
     path("series-excel/", series.all_series_excel),
     path("series/<int:series_id>/close/", term_close.close_series),
     path("leftover-counts/", term_close.leftover_counts),

@@ -9,7 +9,7 @@ import { useToast } from "./ui";
 type Person = { id: number; name: string };
 type Choice = { value: string; label: string };
 type Fmt = "pdf" | "xlsx";
-type Report = {
+export type Report = {
   title: string; text: string; icon: string; when: "period" | "today" | "other";
   choose?: { label: string; options: Choice[]; empty: string };
   path: (fmt: Fmt, picked: string) => string; file: string;
@@ -55,6 +55,13 @@ export function ReportLibrary({ me, q, periodLabel, sales, store, printers, mana
       { title: "Stock on hand", icon: "box", when: "today", file: "stock",
         text: "Copies in the store and with each sales person right now, class by class, with their value if sold.",
         path: (f) => `reports/stock/${f === "pdf" ? "?file=pdf" : ""}` },
+      { title: "Copies given to sales people", icon: "route", when: "period", file: "given-out",
+        text: "What the store gave each sales person and took back, class by class, and every hand-over with where it is now.",
+        path: (f) => `reports/given-out/?${q}${f === "pdf" ? "&file=pdf" : ""}` },
+      { title: "Copies a sales person holds", icon: "user", when: "today", file: "copies",
+        text: "One sales person's copies: received, handed back, sold and still held, with the value still to sell.",
+        choose: { label: "Sales person", empty: "No sales people", options: ppl(sales) },
+        path: (f, id) => `reports/my-copies/?sales=${id}&${q}${f === "pdf" ? "&file=pdf" : ""}` },
       { title: "Term exam workbook", icon: "grid", when: "other", file: "term-exam",
         text: "One term exam from order to cash: printing, store, sales, schools and debts, class by class.",
         choose: { label: "Term exam", empty: "No term exams yet", options: (series.data ?? []).map((s) => ({ value: String(s.id), label: s.title })) },
@@ -113,7 +120,7 @@ export function ReportLibrary({ me, q, periodLabel, sales, store, printers, mana
   );
 }
 
-function Card({ r, periodLabel }: { r: Report; periodLabel: string }) {
+export function Card({ r, periodLabel }: { r: Report; periodLabel: string }) {
   const toast = useToast();
   const [picked, setPicked] = useState("");
   const [busy, setBusy] = useState<Fmt | null>(null);
@@ -141,5 +148,62 @@ function Card({ r, periodLabel }: { r: Report; periodLabel: string }) {
         <button type="button" className="ghost" disabled={blocked || !!busy} onClick={() => get("xlsx")}>{busy === "xlsx" ? "Making…" : "Excel"}</button>
       </div>
     </div>
+  );
+}
+
+const iso = (d: Date) => d.toLocaleDateString("en-CA");
+function ranges(): [string, string][] {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  return [["This month", `from=${iso(new Date(y, m, 1))}&to=${iso(now)}`], ["Last month", `from=${iso(new Date(y, m - 1, 1))}&to=${iso(new Date(y, m, 0))}`],
+    ["This year", `from=${iso(new Date(y, 0, 1))}&to=${iso(now)}`], ["All time", "period=all"]];
+}
+
+/** The store keeper's and sales person's own reports: only their own work, as PDF or Excel. */
+export function MyReports({ role }: { role: "store" | "sales" }) {
+  const all = ranges();
+  const [pick, setPick] = useState(0);
+  const [label, q] = all[pick];
+  const pdf = (f: Fmt) => (f === "pdf" ? "&file=pdf" : "");
+  const reports: Report[] = role === "sales" ? [
+    { title: "My sales report", icon: "route", when: "period", file: "sales-report",
+      text: "What you received from the store, sold to each school, collected, handed in, and what schools still owe you.",
+      path: (f) => `sales-report/?${q}&file=${f}` },
+    { title: "My invoices", icon: "receipt", when: "period", file: "my-invoices",
+      text: "Every invoice you gave schools, what each paid and still owes, and the total for each school.",
+      path: (f) => `reports/invoices/?${q}${pdf(f)}` },
+    { title: "Schools that owe me", icon: "alert", when: "today", file: "my-debts",
+      text: "Each school you sold to that still owes, how old the debt is (0–30, 31–60, 61–90, over 90 days), overdue amounts and each unpaid invoice.",
+      path: (f) => `reports/debts/${f === "pdf" ? "?file=pdf" : ""}` },
+    { title: "My copies", icon: "box", when: "today", file: "my-copies",
+      text: "Copies you received, handed back, sold and still hold, class by class, with their value, and what you sold to each school in the period.",
+      path: (f) => `reports/my-copies/?${q}${pdf(f)}` },
+    { title: "My schools", icon: "school", when: "period", file: "my-schools",
+      text: "Every school you sold to, with contacts, what it bought in the period and all time, what it owes, and schools that stopped buying.",
+      path: (f) => `reports/schools/?${q}${pdf(f)}` },
+    { title: "Received and sold", icon: "chart", when: "period", file: "my-summary",
+      text: "Class by class: what you received, handed back and sold, with the money.",
+      path: (f) => `period-summary/?${q}&file=${f}` },
+  ] : [
+    { title: "My store report", icon: "box", when: "period", file: "store-report",
+      text: "Copies you counted, gave out and took back, whether each sales person's count matched, and cash received and handed over.",
+      path: (f) => `store-report/?${q}&file=${f}` },
+    { title: "Stock in the store", icon: "grid", when: "today", file: "store-stock",
+      text: "Copies in the store now, class by class, with what was given out and taken back, and copies still being counted by sales people.",
+      path: (f) => `reports/stock/${f === "pdf" ? "?file=pdf" : ""}` },
+    { title: "Copies given to sales people", icon: "route", when: "period", file: "given-out",
+      text: "What each sales person got and handed back, class by class, and every hand-over with where it is now.",
+      path: (f) => `reports/given-out/?${q}${pdf(f)}` },
+    { title: "Counted, issued and returned", icon: "chart", when: "period", file: "my-summary",
+      text: "Class by class: what you counted from the printers, gave to sales people and took back.",
+      path: (f) => `period-summary/?${q}&file=${f}` },
+  ];
+  return (
+    <section className="panel replib">
+      <div className="replib-head"><h3>My reports</h3><span className="mini">PDF to print or share, Excel to work with the figures</span></div>
+      <div className="seg" role="tablist" aria-label="Period">
+        {all.map(([l], i) => <button key={l} type="button" className={pick === i ? "on" : ""} aria-selected={pick === i} onClick={() => setPick(i)}>{l}</button>)}
+      </div>
+      <div className="replib-grid">{reports.map((r) => <Card key={r.title} r={r} periodLabel={label} />)}</div>
+    </section>
   );
 }
