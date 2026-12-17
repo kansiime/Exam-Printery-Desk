@@ -59,3 +59,23 @@ def test_several_classes_in_one_go(api, team):
     assert r.status_code == 400 and "EOT · P.6" in str(r.data) and not Visit.objects.filter(note_no="D-101").exists()
     assert batch(api, [{"exam": p7["id"], "copies": 1}], paid=999999, note_no="D-102").status_code == 400
     assert batch(api, [], note_no="D-103").status_code == 400
+
+
+def test_no_delivery_note_book(api, team):
+    """Without a delivery note book: the app numbers the note, and the signed photo is added later."""
+    p7 = stocked(api, team, "EOT · P.7", 800)
+    p6 = stocked(api, team, "EOT · P.6", 700)
+    data = {"client_id": str(uuid.uuid4()), "lines": json.dumps([{"exam": p7["id"], "copies": 2}, {"exam": p6["id"], "copies": 3}]),
+            "new_school.name": "Nansana PS", "new_school.candidates": "", "date": "2026-11-20", "paid": 0, "method": "unpaid", "note_no": ""}
+    r = api["sales"].post("/api/visits/batch/", data, format="multipart")
+    assert r.status_code == 201, r.data
+    vs = list(Visit.objects.filter(id__in=r.data["ids"]).order_by("id"))
+    assert r.data["note_no"] == f"DN-{vs[0].id:06d}" and {v.note_no for v in vs} == {r.data["note_no"]}
+    assert vs[0].school.candidates == 0 and not vs[0].note_photo
+
+    assert api["sales2"].post(f"/api/visits/{vs[1].id}/photo/", {"note_photo": photo()}, format="multipart").status_code in (403, 404)
+    ok = api["sales"].post(f"/api/visits/{vs[1].id}/photo/", {"note_photo": photo()}, format="multipart")
+    assert ok.status_code == 200, ok.data
+    assert all(v.note_photo for v in Visit.objects.filter(id__in=r.data["ids"]))  # one photo for the whole delivery
+    again = api["sales"].post(f"/api/visits/{vs[0].id}/photo/", {"note_photo": photo()}, format="multipart")
+    assert again.status_code == 400  # never replaced

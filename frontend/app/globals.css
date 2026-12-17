@@ -904,3 +904,7 @@ table.selltable td:first-child, table.selltable th:first-child { text-align: lef
 /* Small line under a class name, phones only */
 .movetable .show-sm-block { display: none; }
 @media (max-width: 600px) { .movetable .show-sm-block { display: block; margin-top: 2px; } }
+
+/* A file picker that looks like a ghost button (e.g. "Add signed photo") */
+label.ghostbtn { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 12px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-weight: 600; font-size: .88rem; cursor: pointer; white-space: nowrap; }
+label.ghostbtn.busy { opacity: .6; pointer-events: none; }

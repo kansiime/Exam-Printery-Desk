@@ -310,6 +310,13 @@ class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
         fields = ["id", "name", "district", "contact", "phone", "candidates"]
+        extra_kwargs = {"candidates": {"required": False}}
+
+    def to_internal_value(self, data):
+        # Number of candidates is optional: left empty, it is saved as 0 ("not set").
+        if hasattr(data, "get") and data.get("candidates") in ("", None) and "candidates" in data:
+            data = {**{k: data.get(k) for k in data}, "candidates": 0}
+        return super().to_internal_value(data)
 
     def validate_name(self, name):
         name = name.strip()
@@ -415,7 +422,9 @@ class VisitSerializer(serializers.ModelSerializer):
         # The price always comes from the owner's set price for the exam; sales people can't change it.
         read_only_fields = ["sales", "price", "price_reason", "price_status", "confirmation"]
         # client_id uniqueness is handled in the view, so a repeated send returns the saved visit.
-        extra_kwargs = {"school": {"required": False}, "client_id": {"validators": []}}
+        # No delivery note book? Leave the number empty and the app numbers it (DN-000123).
+        extra_kwargs = {"school": {"required": False}, "client_id": {"validators": []},
+                        "note_no": {"required": False, "allow_blank": True}}
 
     def get_debt(self, v):
         paid_later = sum(p.amount for p in v.payments.all())
@@ -443,10 +452,10 @@ class VisitSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"momo_id": "Enter the mobile money transaction ID from the payment SMS."})
             if not more and momo_id_used(data["momo_id"]):
                 raise serializers.ValidationError({"momo_id": "That mobile money transaction ID is already recorded."})
-        if not more and Visit.objects.filter(note_no__iexact=data["note_no"].strip()).exists():
+        note = data.get("note_no", "").strip()
+        if not more and note and Visit.objects.filter(note_no__iexact=note).exists():
             raise serializers.ValidationError({"note_no": "That delivery note number is already used."})
-        if not more and not data.get("note_photo"):
-            raise serializers.ValidationError({"note_photo": "Take a photo of the delivery note signed by the school."})
+        # The photo of the signed note (or signed invoice) can be added later, from the visit.
         return data
 
     @transaction.atomic
@@ -456,7 +465,7 @@ class VisitSerializer(serializers.ModelSerializer):
             existing = School.objects.filter(name__iexact=new_school["name"], merged_into__isnull=True).first()
             data["school"] = existing or School.objects.create(created_by=self.context["request"].user, **new_school)
         data["momo_id"] = data.get("momo_id", "").strip().upper() if data.get("method") == Method.MOMO else ""
-        data["note_no"] = data["note_no"].strip()
+        data["note_no"] = data.get("note_no", "").strip()
         data["price"] = data["exam"].price
         data["price_status"] = Visit.PriceStatus.OK
         school = data["school"]
@@ -464,7 +473,11 @@ class VisitSerializer(serializers.ModelSerializer):
             # The first visit with GPS fixes where the school is; later visits are checked against it.
             school.latitude, school.longitude = data["latitude"], data["longitude"]
             school.save(update_fields=["latitude", "longitude"])
-        return super().create(data)
+        visit = super().create(data)
+        if not visit.note_no:
+            visit.note_no = f"DN-{visit.id:06d}"
+            visit.save(update_fields=["note_no"])
+        return visit
 
 
 class PaymentSerializer(serializers.ModelSerializer):

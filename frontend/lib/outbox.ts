@@ -3,7 +3,7 @@
 // Each visit carries a client_id made on the phone, so a retry never duplicates.
 import { ApiError, OfflineError, api, toForm } from "./api";
 
-type Pending = { client_id: string; values: Record<string, unknown>; photo: Blob; savedAt: string; error?: string; path?: string };
+type Pending = { client_id: string; values: Record<string, unknown>; photo: Blob | null; savedAt: string; error?: string; path?: string };
 
 const DB = "printery-outbox";
 const STORE = "visits";
@@ -36,7 +36,7 @@ async function send(p: Pending): Promise<number | undefined> {
 }
 
 /** Try to send now; if there is no network, keep it for later. Returns "sent" or "queued". */
-export async function submitVisit(values: Record<string, unknown>, photo: Blob, path?: string): Promise<{ how: "sent" | "queued"; id?: number }> {
+export async function submitVisit(values: Record<string, unknown>, photo: Blob | null, path?: string): Promise<{ how: "sent" | "queued"; id?: number }> {
   const p: Pending = { client_id: crypto.randomUUID(), values, photo, savedAt: new Date().toISOString(), path };
   try {
     return { how: "sent", id: await send(p) };

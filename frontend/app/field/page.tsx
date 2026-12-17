@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, EmptyCard, ErrorNote, Feed, PhotoInput, T, useAction, useToast } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, toForm } from "@/lib/api";
 import { fmt, today, ugx } from "@/lib/format";
 import { discard, flush, listPending, submitVisit } from "@/lib/outbox";
 import { useData } from "@/lib/session";
@@ -13,7 +13,7 @@ import { SchoolPicker } from "@/components/SchoolPicker";
 import { type Field, type Holding } from "@/components/FieldCopies";
 
 type School = { id: number; name: string; district: string };
-type Visit = { id: number; school_name: string; exam_name: string; copies: number; paid: number; debt: number; price_status: string; date: string; confirmation: string };
+type Visit = { id: number; note_no: string; note_photo: string | null; school_name: string; exam_name: string; copies: number; paid: number; debt: number; price_status: string; date: string; confirmation: string };
 
 export default function FieldPage() {
   return <Shell allow={["sales"]}>{() => <FieldScreen />}</Shell>;
@@ -74,7 +74,7 @@ function FieldScreen() {
           key: v.id, at: v.date,
           text: <><b>{v.school_name}</b> · {fmt(v.copies)} copies · paid {ugx(v.paid)}{v.debt > 0 && <> · <span style={{ color: "var(--bad)" }}>owes {ugx(v.debt)}</span></>}<br />
             <span className="mini">{v.exam_name}{v.price_status === "pending" ? " · discount waiting for owner" : v.price_status === "rejected" ? " · discount rejected, set price applies" : ""}{v.confirmation === "confirmed" ? " · school confirmed by SMS" : v.confirmation === "disputed" ? " · school disputed by SMS" : ""}</span></>,
-          act: <><ReceiptButton kind="invoice" id={v.id} /><ReceiptButton kind="sale" id={v.id} /><CancelOrReport type="visit" id={v.id} onDone={reload} /></>,
+          act: <>{!v.note_photo && <AddSignedPhoto id={v.id} onDone={reload} />}<ReceiptButton kind="invoice" id={v.id} /><ReceiptButton kind="sale" id={v.id} /><CancelOrReport type="visit" id={v.id} onDone={reload} /></>,
         }))} />
       </section>
     </>
@@ -124,7 +124,6 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
         if (!copies) return run(async () => { throw new Error("Type the copies sold for at least one class."); });
         if (over) return run(async () => { throw new Error(`${over.cls}: you hold only ${fmt(over.avail)} copies.`); });
         if (!schoolId) return run(async () => { throw new Error("Find the school first, or add it as a new school."); });
-        if (!photo) return run(async () => { throw new Error("Take a photo of the delivery note signed by the school."); });
         if (paidNow > total) return run(async () => { throw new Error("Paid now can't be more than the total."); });
         const lines = picked.flatMap((r) => allocate(r.parts, n(r.key)).map((a, i) => ({ exam: a.id, copies: a.qty, serials: i === 0 ? serials[r.key] || "" : "" })));
         const values: Record<string, unknown> = {
@@ -160,7 +159,7 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
             <div className="grid3">
               <label>Contact person<input name="ns_contact" placeholder="e.g. Director of Studies" /></label>
               <label>Phone<input name="ns_phone" type="tel" inputMode="tel" placeholder="07…" /></label>
-              <label>Number of candidates<input name="ns_candidates" type="number" min={0} inputMode="numeric" /></label>
+              <label>Number of candidates (optional)<input name="ns_candidates" type="number" min={0} inputMode="numeric" /></label>
             </div>
           </div>
         )}
@@ -208,8 +207,9 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
         </div>
         {method === "momo" && <label>Mobile money transaction ID<input name="momo_id" required placeholder="From the payment SMS" /></label>}
         <div className="grid2">
-          <label>Delivery note number<input name="note_no" required placeholder="From the delivery note book" /><span className="mini">One delivery note for all the classes</span></label>
-          <PhotoInput id="note-photo" label="Photo of the delivery note signed by the school" value={photo} onChange={setPhoto} />
+          <label>Delivery note number (optional)<input name="note_no" placeholder="Leave empty if you have no delivery note book" />
+            <span className="mini">No book? Leave it empty: the app gives a number, and the invoice is the delivery note. Print or send it, and the school signs it.</span></label>
+          <PhotoInput id="note-photo" label="Photo of the signed delivery note or invoice (optional now)" value={photo} onChange={setPhoto} />
         </div>
         <label>Notes (optional)<textarea name="notes" placeholder="e.g. wants S.3 papers next term" /></label>
         <div className="calc">
@@ -220,6 +220,23 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
         <div><button disabled={busy || !holding.length || !copies || !!over}><T>{copies ? `Save visit · ${fmt(copies)} copies` : "Save visit"}</T></button></div>
       </form>
     </section>
+  );
+}
+
+/** After the school signs the invoice or delivery note, take its photo. One photo covers every class of that visit. */
+function AddSignedPhoto({ id, onDone }: { id: number; onDone: () => void }) {
+  const { busy, run } = useAction();
+  return (
+    <label className={`ghostbtn ${busy ? "busy" : ""}`} title="Photo of the invoice or delivery note signed by the school">
+      Add signed photo
+      <input type="file" accept="image/*" capture="environment" hidden disabled={busy} onChange={async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        const ok = await run(() => api(`visits/${id}/photo`, { form: toForm({ note_photo: file }) }), "Signed photo saved");
+        if (ok) onDone();
+      }} />
+    </label>
   );
 }
 

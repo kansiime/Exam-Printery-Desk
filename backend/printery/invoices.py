@@ -106,7 +106,9 @@ def pdf(visit, check):
     if contact:
         c.drawString(L, h - 22 * mm, contact)
     c.setFont("Helvetica-Bold", 22)
-    c.drawRightString(R, h - 17 * mm, "INVOICE")
+    c.drawRightString(R, h - 15 * mm, "INVOICE")
+    c.setFont("Helvetica", 9)
+    c.drawRightString(R, h - 22 * mm, "and delivery note")
 
     # bill to / invoice facts
     y = h - 42 * mm

@@ -457,8 +457,8 @@ def branch_audit(ledger=None):
         key = v.note_no.strip()
         if key:
             notes[key].append(v)
-            if not v.note_photo:
-                warn.append(f"{v.school.name}: delivery note {key} has no photo.")
+            if not v.note_photo and (timezone.localdate() - v.date).days >= 2:
+                warn.append(f"{v.school.name}: delivery note {key} has no signed photo yet ({v.date:%d %b}).")
     for key, vs in notes.items():
         # Several classes given together on one note are one delivery; a note reused for another delivery is not.
         trips = {(v.school_id, v.sales_id, v.date) for v in vs}

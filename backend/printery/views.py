@@ -808,6 +808,7 @@ class VisitViewSet(CreateListViewSet):
                             "paid": share, "client_id": str(ids[i])}
                     if saved:
                         data["school"] = saved[0].school_id
+                        data["note_no"] = saved[0].note_no  # one delivery note for the whole visit
                         data.pop("new_school", None)
                     else:
                         data["note_photo"] = request.data.get("note_photo")
@@ -821,7 +822,7 @@ class VisitViewSet(CreateListViewSet):
                         raise serializers.ValidationError({k: [f"{name}: {m}" for m in v] if k in ("copies", "serials", "exam", "non_field_errors") and isinstance(v, list) else v
                                                            for k, v in detail.items()})
                     v = ser.save(created_by=request.user, sales=request.user)
-                    if saved:
+                    if saved and saved[0].note_photo:
                         v.note_photo = saved[0].note_photo.name
                         v.save(update_fields=["note_photo"])
                     saved.append(v)
@@ -837,11 +838,33 @@ class VisitViewSet(CreateListViewSet):
         N.tell_roles([OWNER], f"{first.sales.display_name} sold {copies:,} copies to {first.school.name}",
                      ", ".join(f"{v.exam.name} {v.copies:,}" for v in saved) + f". Paid UGX {paid:,}"
                      + (f", owes UGX {owes:,}" if owes > 0 else "") + f". Delivery note {first.note_no}.",
-                     "/owner/fraud", photos=[N.photo_url(first.note_photo)])
+                     "/owner/fraud", photos=[N.photo_url(first.note_photo)] if first.note_photo else [])
         N.check_findings()
-        return Response({"id": first.id, "ids": [v.id for v in saved]}, status=201)
+        return Response({"id": first.id, "ids": [v.id for v in saved], "note_no": first.note_no}, status=201)
+
+    @action(detail=True, methods=["post"], url_path="photo")
+    def photo(self, request, pk=None):
+        """Add the photo of the signed delivery note or signed invoice after the visit.
+        It goes on every class of that delivery. A photo already there is never replaced."""
+        visit = self.get_object()
+        if role_of(request) == SALES and visit.sales_id != request.user.id:
+            return Response(status=403)
+        file = request.data.get("note_photo")
+        if not file:
+            return Response({"note_photo": ["Choose the photo."]}, status=400)
+        same = Visit.objects.filter(school=visit.school, sales=visit.sales, date=visit.date, note_no=visit.note_no)
+        if any(v.note_photo for v in same):
+            return Response({"note_photo": ["This delivery already has its signed photo."]}, status=400)
+        visit.note_photo = file
+        visit.save(update_fields=["note_photo"])
+        same.exclude(pk=visit.pk).update(note_photo=visit.note_photo.name)
+        N.tell_roles([OWNER], f"Signed delivery photo added: {visit.school.name}", f"Delivery note {visit.note_no} by {visit.sales.display_name}.",
+                     "/owner/fraud", photos=[N.photo_url(visit.note_photo)])
+        return Response(self.get_serializer(visit).data)
 
     def get_permissions(self):
+        if self.action == "photo":
+            return [roles(SALES, OWNER)()]
         if self.action == "decide_price":
             return [roles(OWNER)()]
         return super().get_permissions()
