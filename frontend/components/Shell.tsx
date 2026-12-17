@@ -20,9 +20,12 @@ const ACTIVITY: Tab = { href: "/activity", label: "My activity", short: "Activit
 // Everyone's report for each week, sent automatically every Monday.
 const WEEKLY: Tab = { href: "/reports/weekly", label: "Weekly reports", short: "Weekly", icon: "chart" };
 
+// Everyone's own dashboard: their week, what is waiting, and quick links to their main jobs.
+const DASH: Tab = { href: "/dashboard", label: "Dashboard", short: "Home", icon: "home" };
+
 // A branch manager runs one branch with the owner's screens for it.
 const MANAGER: Tab[] = [
-    { href: "/owner", label: "Overview", short: "Home", icon: "home" },
+    { href: "/owner", label: "Dashboard", short: "Home", icon: "home" },
     { href: "/owner/series", label: "Printing", short: "Print", icon: "printer" },
     { href: "/owner/printed", label: "Printed per term", short: "Printed", icon: "printer" },
     { href: "/owner/sheet", label: "What was done", short: "Sheet", icon: "receipt" },
@@ -46,8 +49,9 @@ const TABS: Record<Me["role"], Tab[]> = {
   // The super admin also creates branches and compares them.
   owner: [MANAGER[0], { href: "/owner/branches", label: "Branches", short: "Branches", icon: "grid" }, ...MANAGER.slice(1)],
   manager: MANAGER,
-  printer: [{ href: "/print", label: "Printing", short: "Printing", icon: "printer" }, { href: "/print/report", label: "My report", short: "Report", icon: "chart" }, WEEKLY, ACTIVITY],
+  printer: [DASH, { href: "/print", label: "Printing", short: "Printing", icon: "printer" }, { href: "/print/report", label: "My report", short: "Report", icon: "chart" }, WEEKLY, ACTIVITY],
   store: [
+    DASH,
     { href: "/store", label: "Store", short: "Store", icon: "box" },
     { href: "/store/issue", label: "Issue copies", short: "Issue", icon: "route" },
     { href: "/store/returns", label: "Returns", short: "Returns", icon: "inbox" },
@@ -57,6 +61,7 @@ const TABS: Record<Me["role"], Tab[]> = {
     ACTIVITY,
   ],
   sales: [
+    DASH,
     { href: "/field", label: "Sell", short: "Sell", icon: "route" },
     { href: "/field/copies", label: "My copies", short: "Copies", icon: "box" },
     { href: "/debts", label: "Debts", short: "Debts", icon: "receipt" },

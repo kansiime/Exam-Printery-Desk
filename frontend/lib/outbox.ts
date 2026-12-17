@@ -3,7 +3,7 @@
 // Each visit carries a client_id made on the phone, so a retry never duplicates.
 import { ApiError, OfflineError, api, toForm } from "./api";
 
-type Pending = { client_id: string; values: Record<string, unknown>; photo: Blob; savedAt: string; error?: string };
+type Pending = { client_id: string; values: Record<string, unknown>; photo: Blob; savedAt: string; error?: string; path?: string };
 
 const DB = "printery-outbox";
 const STORE = "visits";
@@ -31,13 +31,13 @@ const put = (p: Pending) => tx("readwrite", (s) => s.put(p));
 const remove = (id: string) => tx("readwrite", (s) => s.delete(id));
 
 async function send(p: Pending): Promise<number | undefined> {
-  const saved = await api<{ id?: number }>("visits", { form: toForm({ ...p.values, client_id: p.client_id, note_photo: p.photo }) });
+  const saved = await api<{ id?: number }>(p.path ?? "visits", { form: toForm({ ...p.values, client_id: p.client_id, note_photo: p.photo }) });
   return saved?.id;
 }
 
 /** Try to send now; if there is no network, keep it for later. Returns "sent" or "queued". */
-export async function submitVisit(values: Record<string, unknown>, photo: Blob): Promise<{ how: "sent" | "queued"; id?: number }> {
-  const p: Pending = { client_id: crypto.randomUUID(), values, photo, savedAt: new Date().toISOString() };
+export async function submitVisit(values: Record<string, unknown>, photo: Blob, path?: string): Promise<{ how: "sent" | "queued"; id?: number }> {
+  const p: Pending = { client_id: crypto.randomUUID(), values, photo, savedAt: new Date().toISOString(), path };
   try {
     return { how: "sent", id: await send(p) };
   } catch (e) {

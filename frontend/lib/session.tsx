@@ -60,7 +60,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
 export const useSession = () => useContext(Ctx);
 
-export const HOME: Record<Me["role"], string> = { owner: "/owner", manager: "/owner", printer: "/print", store: "/store", sales: "/field" };
+export const HOME: Record<Me["role"], string> = { owner: "/owner", manager: "/owner", printer: "/dashboard", store: "/dashboard", sales: "/dashboard" };
 
 // Wherever the owner's screens open, a branch manager's open too (for their own branch).
 const withManager = (allowed: Me["role"][]) => (allowed.includes("owner") && !allowed.includes("manager") ? [...allowed, "manager" as const] : allowed);

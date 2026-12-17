@@ -756,6 +756,91 @@ class VisitViewSet(CreateListViewSet):
                          "/owner", Notification.Level.ACTION)
         N.check_findings()
 
+    @action(detail=False, methods=["post"], url_path="batch")
+    def batch(self, request):
+        """One school visit with several classes, entered as a table: one delivery note, one photo, one payment.
+        Each class is saved as its own sale; the money paid fills the classes in order."""
+        import json
+        import uuid
+
+        try:
+            raw = json.loads(request.data.get("lines") or "[]")
+            lines = [{"exam": int(x["exam"]), "copies": int(x.get("copies") or 0), "serials": str(x.get("serials") or "")}
+                     for x in raw if int(x.get("copies") or 0) > 0]
+        except (ValueError, TypeError, KeyError):
+            return Response({"detail": "The classes could not be read."}, status=400)
+        if not lines:
+            return Response({"copies": ["Enter the copies sold for at least one class."]}, status=400)
+        if len({x["exam"] for x in lines}) != len(lines):
+            return Response({"detail": "A class is listed twice."}, status=400)
+        try:
+            base = uuid.UUID(str(request.data.get("client_id"))) if request.data.get("client_id") else uuid.uuid4()
+        except ValueError:
+            base = uuid.uuid4()
+        ids = [uuid.uuid5(base, str(i)) for i in range(len(lines))]
+        found = list(Visit.all_objects.filter(client_id__in=ids, sales=request.user).order_by("id"))
+        if found:  # an offline retry: answer with what was saved
+            return Response({"id": found[0].id, "ids": [v.id for v in found]}, status=200)
+
+        exams = {e.id: e for e in Exam.objects.filter(id__in=[x["exam"] for x in lines])}
+        if len(exams) != len(lines):
+            return Response({"detail": "One of the exams was not found."}, status=400)
+        try:
+            paid = int(request.data.get("paid") or 0)
+        except ValueError:
+            return Response({"paid": ["Enter the amount paid as a number."]}, status=400)
+        total = sum(x["copies"] * exams[x["exam"]].price for x in lines)
+        if paid < 0 or paid > total:
+            return Response({"paid": [f"Paid can't be more than the total of UGX {total:,}."]}, status=400)
+
+        shared = {k: v for k, v in request.data.items() if k not in ("lines", "paid", "client_id", "note_photo", "exam", "copies", "serials", "classes")}
+        new_school = {k.split(".", 1)[1]: v for k, v in shared.items() if k.startswith("new_school.")}
+        shared = {k: v for k, v in shared.items() if not k.startswith("new_school.")}
+        if new_school:
+            shared["new_school"] = new_school
+        saved, left = [], paid
+        try:
+            with transaction.atomic():
+                for i, line in enumerate(lines):
+                    share = min(left, line["copies"] * exams[line["exam"]].price)
+                    left -= share
+                    data = {**shared, "exam": line["exam"], "copies": line["copies"], "serials": line["serials"],
+                            "paid": share, "client_id": str(ids[i])}
+                    if saved:
+                        data["school"] = saved[0].school_id
+                        data.pop("new_school", None)
+                    else:
+                        data["note_photo"] = request.data.get("note_photo")
+                    ser = self.get_serializer(data=data, context={**self.get_serializer_context(), "same_delivery": bool(saved)})
+                    try:
+                        ser.is_valid(raise_exception=True)
+                    except serializers.ValidationError as e:
+                        name = exams[line["exam"]].name
+                        detail = e.detail if isinstance(e.detail, dict) else {"detail": e.detail}
+                        # Problems with one class's copies or serials name the class; the rest are about the whole visit.
+                        raise serializers.ValidationError({k: [f"{name}: {m}" for m in v] if k in ("copies", "serials", "exam", "non_field_errors") and isinstance(v, list) else v
+                                                           for k, v in detail.items()})
+                    v = ser.save(created_by=request.user, sales=request.user)
+                    if saved:
+                        v.note_photo = saved[0].note_photo.name
+                        v.save(update_fields=["note_photo"])
+                    saved.append(v)
+        except IntegrityError:
+            found = list(Visit.all_objects.filter(client_id__in=ids, sales=request.user).order_by("id"))
+            if found:
+                return Response({"id": found[0].id, "ids": [v.id for v in found]}, status=200)
+            raise
+        first = saved[0]
+        transaction.on_commit(lambda: send_visit_confirmation.delay(first.id, True))
+        copies = sum(v.copies for v in saved)
+        owes = total - paid
+        N.tell_roles([OWNER], f"{first.sales.display_name} sold {copies:,} copies to {first.school.name}",
+                     ", ".join(f"{v.exam.name} {v.copies:,}" for v in saved) + f". Paid UGX {paid:,}"
+                     + (f", owes UGX {owes:,}" if owes > 0 else "") + f". Delivery note {first.note_no}.",
+                     "/owner/fraud", photos=[N.photo_url(first.note_photo)])
+        N.check_findings()
+        return Response({"id": first.id, "ids": [v.id for v in saved]}, status=201)
+
     def get_permissions(self):
         if self.action == "decide_price":
             return [roles(OWNER)()]
@@ -1165,8 +1250,9 @@ def sms_inbound(request):
         return Response({"ok": True, "matched": False})
     answer = "confirmed" if text.startswith("1") else "disputed" if text.startswith("2") else ""
     if answer:
-        visit.confirmation = answer
-        visit.save(update_fields=["confirmation"])
+        # One delivery note can cover several classes: the reply answers for all of them.
+        Visit.objects.filter(school=visit.school, sales=visit.sales, note_no=visit.note_no, date=visit.date,
+                             confirmation="").update(confirmation=answer)
         SchoolCheck.objects.create(kind=SchoolCheck.Kind.SMS, school=visit.school, visit=visit,
                                    result=SchoolCheck.Result.MATCH if answer == "confirmed" else SchoolCheck.Result.MISMATCH,
                                    note=f"SMS reply: {text[:100]}")

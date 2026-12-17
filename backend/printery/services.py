@@ -183,9 +183,16 @@ class Ledger:
 
     def momo_records(self):
         recs = []
+        # The classes of one delivery note share one mobile money payment.
+        one = {}
         for v in self.visits:
             if v.method == Method.MOMO and v.paid > 0:
-                recs.append({"id": v.momo_id.strip().upper(), "amount": v.paid, "label": f"{v.school.name} (sale by {self.name(v.sales_id)})"})
+                key = (v.momo_id.strip().upper(), v.school_id, v.sales_id, v.note_no.strip().upper())
+                if key in one:
+                    one[key]["amount"] += v.paid
+                    continue
+                one[key] = {"id": key[0], "amount": v.paid, "label": f"{v.school.name} (sale by {self.name(v.sales_id)})"}
+                recs.append(one[key])
         for p in self.payments:
             if p.method == Method.MOMO:
                 v = next((x for x in self.visits if x.id == p.visit_id), None)
@@ -453,8 +460,10 @@ def branch_audit(ledger=None):
             if not v.note_photo:
                 warn.append(f"{v.school.name}: delivery note {key} has no photo.")
     for key, vs in notes.items():
-        if len(vs) > 1:
-            bad.append(f"Delivery note {key} is used for {len(vs)} sales ({', '.join(v.school.name for v in vs)}).")
+        # Several classes given together on one note are one delivery; a note reused for another delivery is not.
+        trips = {(v.school_id, v.sales_id, v.date) for v in vs}
+        if len(trips) > 1:
+            bad.append(f"Delivery note {key} is used for {len(trips)} deliveries ({', '.join(dict.fromkeys(v.school.name for v in vs))}).")
 
     # 10. Mobile money vs owner's statement
     recs = L.momo_records()

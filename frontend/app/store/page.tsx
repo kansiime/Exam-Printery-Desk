@@ -1,5 +1,4 @@
 "use client";
-import { MyDashboard } from "@/components/MyDashboard";
 import { Fragment, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, EmptyCard, ErrorNote, Feed, PageHead, Pill, T, useAction, useToast } from "@/components/ui";
@@ -36,7 +35,6 @@ function Store({ me }: { me: Me }) {
   return (
     <>
       <ErrorNote error={sum.error} />
-      <MyDashboard />
       <section className="block">
         {!foldSimple.length && <h3>Fold and count</h3>}
         {!!foldSimple.length && <CountTable title="Fold and count printed copies" onDone={reload}

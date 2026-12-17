@@ -109,6 +109,7 @@ h3 { font-size: 1rem; }
   .topbar .brandmark { display: none; }
   .content { margin-left: var(--side-w); padding: 26px 28px 48px; max-width: none; }
   .content > * { max-width: 1080px; width: 100%; }
+  .content > .guide-backdrop { max-width: none; }
 }
 .pagetitle { font-family: var(--f-display); font-weight: 700; font-size: 1.1rem; }
 @media (max-width: 899px) { .pagetitle { display: none; } }
@@ -887,3 +888,15 @@ table.dailytable td.nil { color: var(--muted); }
 table.dailytable .tot { background: var(--accent-soft); }
 table.dailytable .cls { position: sticky; left: 0; background: var(--surface); z-index: 1; box-shadow: 1px 0 0 var(--line); }
 table.dailytable tfoot .cls, table.dailytable thead .cls { background: var(--bg); }
+
+/* Dashboard quick links */
+.quicklinks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 16px 0; }
+.quicklinks .quick { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
+.quicklinks .quick:hover { border-color: var(--accent); transform: translateY(-1px); }
+.quicklinks .quick b { display: block; }
+.quicklinks .quick > svg:last-child { transform: rotate(-90deg); color: var(--faint); flex: none; }
+.quicklinks .quick .mini { display: block; }
+.quicklinks .qi { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--accent-soft, #e8eefc); color: var(--accent); flex: none; }
+
+/* Selling table: like the store's */
+table.selltable td:first-child, table.selltable th:first-child { text-align: left; }

@@ -14,6 +14,54 @@ type Dash = {
   tiles: Tile[]; todo: Todo[];
 };
 
+type Quick = { href: string; icon: string; label: string; sub: string };
+
+/** The main jobs of each role, one tap away. */
+const QUICK: Record<string, Quick[]> = {
+  sales: [
+    { href: "/field", icon: "route", label: "Sell to a school", sub: "Record a visit, class by class" },
+    { href: "/field/copies", icon: "box", label: "My copies", sub: "Count copies from the store" },
+    { href: "/debts", icon: "receipt", label: "Collect a debt", sub: "Schools that still owe" },
+    { href: "/field/report", icon: "chart", label: "My report", sub: "What I sold, day by day" },
+  ],
+  store: [
+    { href: "/store", icon: "box", label: "Count printed copies", sub: "Copies from the printer" },
+    { href: "/store/issue", icon: "route", label: "Issue copies", sub: "Give copies to a sales person" },
+    { href: "/store/returns", icon: "inbox", label: "Returns", sub: "Copies brought back" },
+    { href: "/cash", icon: "coins", label: "Receive cash", sub: "Cash from sales people" },
+    { href: "/store/report", icon: "chart", label: "My report", sub: "Counted and given out" },
+  ],
+  printer: [
+    { href: "/print", icon: "printer", label: "Print orders", sub: "Start and finish print jobs" },
+    { href: "/print/report", icon: "chart", label: "My report", sub: "What I printed, day by day" },
+    { href: "/reports/weekly", icon: "chart", label: "Weekly reports", sub: "Sent every Monday" },
+  ],
+  boss: [
+    { href: "/owner/series", icon: "printer", label: "Order printing", sub: "New term exams and orders" },
+    { href: "/store/issue", icon: "route", label: "Give copies", sub: "From the store to sales people" },
+    { href: "/debts", icon: "receipt", label: "Debts", sub: "Schools that owe" },
+    { href: "/cash", icon: "coins", label: "Cash", sub: "Where the money is" },
+    { href: "/owner/reports", icon: "chart", label: "Reports", sub: "Day by day, invoices and more" },
+    { href: "/owner/fraud", icon: "shield", label: "Fraud checks", sub: "Problems to look at" },
+  ],
+};
+
+export function QuickLinks({ role }: { role: string }) {
+  const links = QUICK[role === "owner" || role === "manager" ? "boss" : role] ?? [];
+  if (!links.length) return null;
+  return (
+    <nav className="quicklinks" aria-label="Quick links">
+      {links.map((q) => (
+        <Link key={q.href} href={q.href} className="quick">
+          <span className="qi"><Icon name={q.icon} size={20} /></span>
+          <span className="grow"><b>{q.label}</b><span className="mini">{q.sub}</span></span>
+          <Icon name="chevron" size={16} />
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 const short = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}k` : fmt(n);
 
@@ -37,6 +85,8 @@ export function MyDashboard({ extra }: { extra?: React.ReactNode }) {
           <b>{d.streak}</b><span>{d.streak === 1 ? d.streak_word.replace("days", "day") : d.streak_word}</span>
         </div>
       </div>
+
+      <QuickLinks role={d.role} />
 
       <div className="kpis">
         {d.tiles.map((t) => {

@@ -8,11 +8,20 @@ from .sms import send_sms
 
 
 @shared_task
-def send_visit_confirmation(visit_id):
-    """Ask the school to confirm the sale, so every school checks every delivery."""
+def send_visit_confirmation(visit_id, whole_note=False):
+    """Ask the school to confirm the sale, so every school checks every delivery.
+    With whole_note, one message covers every class on the same delivery note."""
     visit = Visit.objects.select_related("school", "exam").filter(pk=visit_id).first()
     if not visit or not visit.school.phone:
         return False
+    if whole_note:
+        vs = list(Visit.objects.select_related("exam").filter(school=visit.school, sales=visit.sales, note_no=visit.note_no, date=visit.date))
+        balance = sum(v.copies * v.price - v.paid for v in vs)
+        what = ", ".join(f"{v.exam.name} {v.copies}" for v in vs)
+        msg = (f"{settings.BUSINESS_NAME}: you received {sum(v.copies for v in vs)} copies ({what}) "
+               f"(delivery note {visit.note_no}), paid {ugx(sum(v.paid for v in vs))}, balance {ugx(max(balance, 0))}. "
+               f"Reply 1 if correct, 2 if not.")
+        return send_sms(visit.school.phone, msg[:459])
     balance = visit.copies * visit.price - visit.paid
     msg = (f"{settings.BUSINESS_NAME}: you received {visit.copies} copies of {visit.exam.name} "
            f"(delivery note {visit.note_no}), paid {ugx(visit.paid)}, balance {ugx(max(balance, 0))}. "

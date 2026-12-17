@@ -436,14 +436,16 @@ class VisitSerializer(serializers.ModelSerializer):
         method, paid = data.get("method", Method.CASH), data.get("paid", 0)
         if method == Method.UNPAID and paid > 0:
             raise serializers.ValidationError({"method": "Choose how the school paid."})
+        # Later classes of one delivery share the first class's delivery note, photo and mobile money ID.
+        more = self.context.get("same_delivery")
         if method == Method.MOMO and paid > 0:
             if not data.get("momo_id", "").strip():
                 raise serializers.ValidationError({"momo_id": "Enter the mobile money transaction ID from the payment SMS."})
-            if momo_id_used(data["momo_id"]):
+            if not more and momo_id_used(data["momo_id"]):
                 raise serializers.ValidationError({"momo_id": "That mobile money transaction ID is already recorded."})
-        if Visit.objects.filter(note_no__iexact=data["note_no"].strip()).exists():
+        if not more and Visit.objects.filter(note_no__iexact=data["note_no"].strip()).exists():
             raise serializers.ValidationError({"note_no": "That delivery note number is already used."})
-        if not data.get("note_photo"):
+        if not more and not data.get("note_photo"):
             raise serializers.ValidationError({"note_photo": "Take a photo of the delivery note signed by the school."})
         return data
 
