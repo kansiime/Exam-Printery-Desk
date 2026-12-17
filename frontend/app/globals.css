@@ -846,3 +846,9 @@ table.movetable tr.noterow td { padding-top: 4px; padding-bottom: 10px; border-t
 table.movetable tr.problem + tr.noterow td { background: var(--bad-soft); }
 table.movetable button.more { min-height: 32px; padding: 2px 10px; font-size: 1.1rem; line-height: 1; }
 .againtag { margin-left: 8px; font-size: .78rem; font-weight: 700; color: var(--bad); text-transform: uppercase; letter-spacing: .03em; }
+
+/* Period summary: a heading above each table */
+.tablehead { margin: 6px 0 0; font-size: 1rem; }
+.tablehead .mini { font-weight: 400; }
+table.ordertable td, table.ordertable th { white-space: nowrap; }
+table.ordertable td.by { text-align: left; }
