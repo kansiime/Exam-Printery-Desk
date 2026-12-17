@@ -170,7 +170,7 @@ function SaleCard({ x, boss }: { x: Sale; boss: boolean }) {
           ]} />
       ) : <p className="mini" style={{ margin: 0 }}>No payment yet.</p>}
       <div className="row noprint">
-        <ReceiptButton kind="sale" id={x.id} label="Sale receipt" />
+        <ReceiptButton kind="invoice" id={x.id} /> <ReceiptButton kind="sale" id={x.id} label="Sale receipt" />
         {boss && x.note_photo && <a className="ghostlink" href={x.note_photo} target="_blank" rel="noopener">Delivery note photo</a>}
       </div>
     </div>

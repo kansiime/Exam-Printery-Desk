@@ -80,7 +80,7 @@ function Fraud() {
             { label: "Sold by", cell: (v) => v.sales_name },
             { label: "Where", cell: (v) => v.latitude ? <a href={`https://maps.google.com/?q=${v.latitude},${v.longitude}`} target="_blank" rel="noopener">Map</a> : <span className="mini" style={{ color: "var(--bad)" }}>No location</span> },
             { label: "Photo", cell: (v) => <Thumb src={v.note_photo} /> },
-            { label: "Receipt", cell: (v) => <ReceiptButton kind="sale" id={v.id} /> },
+            { label: "Invoice and receipt", cell: (v) => <><ReceiptButton kind="invoice" id={v.id} /> <ReceiptButton kind="sale" id={v.id} /></> },
           ]} />
       </section>
 

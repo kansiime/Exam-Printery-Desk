@@ -79,7 +79,7 @@ function Debtor({ s, me, onChange }: { s: School; me: Me; onChange: () => void }
       <ul className="feed">
         {s.visits.map((v) => (
           <li key={v.id}><time>{when(v.date)}</time><span className="grow">{v.exam}: {fmt(v.copies)} × {fmt(v.price)}, owes <b>{fmt(v.debt)}</b>
-            {isBoss(me) && <><br /><span className="mini">Sold by {v.sales} · {v.age_days} days ago</span></>}</span><span className="act"><ReceiptButton kind="sale" id={v.id} /></span></li>
+            {isBoss(me) && <><br /><span className="mini">Sold by {v.sales} · {v.age_days} days ago</span></>}</span><span className="act"><ReceiptButton kind="invoice" id={v.id} /><ReceiptButton kind="sale" id={v.id} /></span></li>
         ))}
         {s.notes.map((n) => (
           <li key={"n" + n.id}><time>{when(n.created_at)}</time><span className="grow"><b>Note:</b> “{n.text}”

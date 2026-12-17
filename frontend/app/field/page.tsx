@@ -73,7 +73,7 @@ function FieldScreen() {
           key: v.id, at: v.date,
           text: <><b>{v.school_name}</b> · {fmt(v.copies)} copies · paid {ugx(v.paid)}{v.debt > 0 && <> · <span style={{ color: "var(--bad)" }}>owes {ugx(v.debt)}</span></>}<br />
             <span className="mini">{v.exam_name}{v.price_status === "pending" ? " · discount waiting for owner" : v.price_status === "rejected" ? " · discount rejected, set price applies" : ""}{v.confirmation === "confirmed" ? " · school confirmed by SMS" : v.confirmation === "disputed" ? " · school disputed by SMS" : ""}</span></>,
-          act: <><ReceiptButton kind="sale" id={v.id} /><CancelOrReport type="visit" id={v.id} onDone={reload} /></>,
+          act: <><ReceiptButton kind="invoice" id={v.id} /><ReceiptButton kind="sale" id={v.id} /><CancelOrReport type="visit" id={v.id} onDone={reload} /></>,
         }))} />
       </section>
     </>

@@ -16,12 +16,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from . import invoices
 from .models import Payment, Visit
 from .permissions import SALES, is_boss, role_of
 from .services import Ledger, ugx
 from .whatsapp import intl
 
-KINDS = {"sale": ("S", Visit), "payment": ("P", Payment)}
+KINDS = {"sale": ("S", Visit), "payment": ("P", Payment), "invoice": ("INV", Visit)}
 
 
 def number(kind, obj_id):
@@ -34,7 +35,7 @@ def check_code(kind, obj_id):
 
 def load(kind, obj_id):
     model = KINDS[kind][1]
-    return model.all_objects.select_related("exam", "school", "sales").filter(pk=obj_id).first() if kind == "sale" else \
+    return model.all_objects.select_related("exam", "school", "sales").filter(pk=obj_id).first() if kind in ("sale", "invoice") else \
         model.all_objects.select_related("visit__exam", "visit__school", "visit__sales", "created_by").filter(pk=obj_id).first()
 
 
@@ -134,7 +135,7 @@ def can_see(request, kind, obj):
     if is_boss(request):
         return True  # load() already kept to the person's branch
     if r == SALES:
-        v = obj if kind == "sale" else obj.visit
+        v = obj.visit if kind == "payment" else obj
         return v.sales_id == request.user.id
     return False
 
@@ -147,6 +148,8 @@ def receipt_info(request, kind, obj_id):
     obj = load(kind, obj_id)
     if not obj or not can_see(request, kind, obj):
         return Response(status=404)
+    if kind == "invoice":
+        return invoice_info(obj)
     f = facts(kind, obj)
     path = f"/api/r/{kind}/{obj_id}/{check_code(kind, obj_id)}/"
     lines = dict(f["lines"])
@@ -169,6 +172,25 @@ def receipt_pdf(request, kind, obj_id, code):
     obj = load(kind, obj_id)
     if not obj:
         return HttpResponse("Receipt not found.", status=404, content_type="text/plain")
+    if kind == "invoice":
+        resp = HttpResponse(invoices.pdf(obj, code), content_type="application/pdf")
+        resp["Content-Disposition"] = f'inline; filename="invoice-{number(kind, invoices.lead_id(obj))}.pdf"'
+        return resp
     resp = HttpResponse(pdf(kind, obj), content_type="application/pdf")
     resp["Content-Disposition"] = f'inline; filename="receipt-{number(kind, obj_id)}.pdf"'
     return resp
+
+
+def invoice_info(visit):
+    """The invoice for the delivery this visit is part of (every class given to the school that day)."""
+    f = invoices.facts(visit)
+    lead = f["lead"]
+    path = f"/api/r/invoice/{lead}/{check_code('invoice', lead)}/"
+    classes = ", ".join(f"{cls or exam} {n:,}" for exam, cls, n, _, _ in f["rows"])
+    owe = f"balance due {ugx(f['balance'])}" + (f" by {f['due']:%d %b %Y}" if f["due"] and f["balance"] else "") \
+        if f["balance"] else "fully paid, thank you"
+    text = (f"{settings.BUSINESS_NAME} invoice {f['number']} for {f['school'].name}: {f['copies']:,} copies ({classes}), "
+            f"total {ugx(f['total'])}, paid {ugx(f['paid_at'] + f['later'])}, {owe}. View or download your invoice: {{link}}")
+    return Response({"number": f["number"], "path": path, "whatsapp_text": text, "phone": intl(f["school"].phone),
+                     "school": f["school"].name, "title": "Invoice", "total": f["total"], "balance": f["balance"],
+                     "lines": len(f["rows"])})

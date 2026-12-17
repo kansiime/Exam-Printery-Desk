@@ -178,6 +178,7 @@ CELERY_BEAT_SCHEDULE = {
 BUSINESS_NAME = env("BUSINESS_NAME", "Exam Printery")
 BUSINESS_PHONE = env("BUSINESS_PHONE", "")  # shown on receipts
 BUSINESS_ADDRESS = env("BUSINESS_ADDRESS", "")
+BUSINESS_PAY_TO = env("BUSINESS_PAY_TO", "")  # on invoices: how schools pay, e.g. "MTN MoMo merchant code 123456"
 SMS_PROVIDER = env("SMS_PROVIDER", "console")  # "console" or "africastalking"
 AT_USERNAME = env("AT_USERNAME", "sandbox")
 AT_API_KEY = env("AT_API_KEY", "")
