@@ -6,7 +6,7 @@ import { ApiError, api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { useData } from "@/lib/session";
 import { RequestMoreCopies } from "@/components/CopyRequests";
-import { allocate, mergeParts, rank } from "@/components/StockMoves";
+import { allocate, mergeParts, rank, split } from "@/components/StockMoves";
 
 export type Holding = { exam: number; name: string; level: string; qty: number; price: number; numbered: boolean };
 type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; by_role: string; handed_at: string | null; sales_count: number | null; count_tries: number; disputed: boolean };
@@ -24,7 +24,7 @@ export function FieldCopies() {
       <ErrorNote error={sum.error} />
       <p className="pagelead">Copies you <b>collect</b> from the store and copies you <b>hand back</b>. Record sales on the <Link href="/field">Sell</Link> page.</p>
       <section className="block"><h3>Copies issued to you</h3>
-        {s?.pending_issues.map((x) => <IssueTicket key={x.id} x={x} onDone={reload} />)}
+        {s && <IssuedToYou issues={s.pending_issues} onDone={reload} />}
         {s && !s.pending_issues.length && <EmptyCard icon="box">Nothing to collect. When the store keeper or the owner gives you copies, they appear here for you to count.</EmptyCard>}
       </section>
       {!!(s?.pending_returns?.length || s?.handed_back?.length) && (
@@ -98,6 +98,87 @@ function HandBack({ holding, onDone }: { holding: Holding[]; onDone: () => void 
           <span className={`mini ${over ? "badtext" : ""}`}>{over ? `${over.cls}: you hold only ${fmt(over.qty)} copies.`
             : picked.length ? `${picked.length} class${picked.length > 1 ? "es" : ""} · ${fmt(total)} copies back to the store` : "Type a number in at least one class."}</span>
           <button disabled={busy || !total || !!over}><T>{total ? `Handed over ${fmt(total)} copies` : "Handed over"}</T></button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** Copies the store gave this person: one card to collect, one table to count, and any the owner must decide. */
+function IssuedToYou({ issues, onDone }: { issues: Issue[]; onDone: () => void }) {
+  const collect = issues.filter((x) => !x.handed_at && !x.disputed);
+  const count = issues.filter((x) => x.handed_at && !x.disputed);
+  const decide = issues.filter((x) => x.disputed);
+  const givers = [...new Set(collect.map((x) => x.by))];
+  return (
+    <>
+      {!!collect.length && (
+        <div className="ticket">
+          <div className="head"><div className="t"><div className="no">GIVEN BY {givers.join(", ").toUpperCase()}</div><h3>{collect.length} class{collect.length > 1 ? "es" : ""} to collect</h3></div><Pill cls="p-fold">Collect at the store</Pill></div>
+          <span className="mini">Go to the store to collect them. Once the store keeper taps “Handed over”, a counting table appears here.</span>
+          <div className="chips">{collect.map((x) => <span key={x.id} className="chip">{x.exam_name}</span>)}</div>
+          <div><button type="button" className="ghost" onClick={onDone}>Check again</button></div>
+        </div>
+      )}
+      {!!count.length && <CountReceived issues={count} onDone={onDone} />}
+      {decide.map((x) => <IssueTicket key={x.id} x={x} onDone={onDone} />)}
+    </>
+  );
+}
+
+/** Count everything handed over in one table. Each class becomes yours when your count matches. */
+function CountReceived({ issues, onDone }: { issues: Issue[]; onDone: () => void }) {
+  const { busy, run } = useAction();
+  const toast = useToast();
+  const [qty, setQty] = useState<Record<number, string>>({});
+  const rows = issues.map((x) => ({ x, ...split(x.exam_name) }));
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
+  const filled = rows.filter((r) => qty[r.x.id] !== undefined && qty[r.x.id] !== "");
+  const again = rows.filter((r) => r.x.count_tries > 0).length;
+  return (
+    <section className="panel stockmoves"><h3>Count the copies you received</h3>
+      <p className="mini" style={{ margin: 0 }}>Count each class in front of the store keeper and type what you counted. You don&apos;t see the number issued; a class becomes yours when your count matches.</p>
+      {!!again && <div className="banner bad" style={{ margin: 0 }}><b>{again} class{again > 1 ? "es" : ""} didn&apos;t match.</b> Count {again > 1 ? "them" : "it"} again together with the store keeper. If it still doesn&apos;t match, the owner decides.</div>}
+      <form onSubmit={async (e) => {
+        e.preventDefault();
+        let matched = 0; const differ: string[] = []; const owner: string[] = [];
+        const ok = await run(async () => {
+          for (const r of filled) {
+            try {
+              const res = await api<{ matched?: boolean; disputed?: boolean }>(`issues/${r.x.id}/accept`, { body: { counted: Number(qty[r.x.id]) } });
+              if (res?.disputed) owner.push(r.cls); else matched++;
+            } catch (err) {
+              if (err instanceof ApiError && err.status === 400 && (err.fields.counted || "").startsWith("Your count doesn")) differ.push(r.cls);
+              else throw err;
+            }
+          }
+        });
+        if (!ok) { onDone(); return; }
+        const parts = [matched && `${matched} class${matched > 1 ? "es" : ""} matched and ${matched > 1 ? "are" : "is"} now yours.`,
+          differ.length && `Count again with the store keeper: ${differ.join(", ")}.`,
+          owner.length && `Sent to the owner to decide: ${owner.join(", ")}.`].filter(Boolean);
+        toast(parts.join(" ")); setQty({}); onDone();
+      }}>
+        <div className="tablewrap"><table className="movetable">
+          <thead><tr><th>Class</th><th className="hide-sm">Given</th><th className="n">You counted</th></tr></thead>
+          <tbody>
+            {[...groups.entries()].map(([g, rs]) => [
+              <tr key={"g" + g} className="grp"><td colSpan={3}>{g}</td></tr>,
+              ...rs.sort((a, b) => rank(a.cls) - rank(b.cls)).map((r) => (
+                <tr key={r.x.id} className={qty[r.x.id] ? "filled" : ""}>
+                  <td><b>{r.cls}</b>{r.x.count_tries > 0 && <> <Pill cls="p-bad">Count again</Pill></>}</td>
+                  <td className="hide-sm mini">{when(r.x.created_at)} by {r.x.by}</td>
+                  <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="—" value={qty[r.x.id] ?? ""} className={r.x.count_tries > 0 ? "bad" : ""}
+                    aria-label={`Copies you counted: ${r.group} ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.x.id]: e.target.value })} /></td>
+                </tr>
+              )),
+            ])}
+          </tbody>
+        </table></div>
+        <div className="movefoot">
+          <span className="mini">{filled.length ? `${filled.length} of ${rows.length} classes counted` : "Type what you counted for each class. You can count some now and the rest later."}</span>
+          <button disabled={busy || !filled.length}><T>{filled.length ? `Confirm ${filled.length} count${filled.length > 1 ? "s" : ""}` : "Confirm my counts"}</T></button>
         </div>
       </form>
     </section>
