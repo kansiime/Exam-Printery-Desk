@@ -295,6 +295,7 @@ class Return(Cancellable):
     # counted again together; still different, it is disputed and the owner or a manager decides.
     sales_count = models.PositiveIntegerField(null=True, blank=True)
     count_tries = models.PositiveSmallIntegerField(default=0)
+    store_try = models.PositiveIntegerField(null=True, blank=True, help_text="The store keeper's last count that didn't match")
     accepted_at = models.DateTimeField(null=True, blank=True)
     disputed = models.BooleanField(default=False)
     resolved_at = models.DateTimeField(null=True, blank=True)

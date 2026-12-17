@@ -614,7 +614,8 @@ class ReturnViewSet(CreateListViewSet):
             N.tell([x.sales], f"{name} confirmed the return of {exam}", f"Counts match: {qty:,} copies are back in the store.", "/field/copies")
             return Response(S.ReturnSerializer(x, context={"request": request}).data)
         if x.count_tries < self.TRIES:
-            x.save(update_fields=["count_tries", "counted_by"])
+            x.store_try = qty
+            x.save(update_fields=["count_tries", "counted_by", "store_try"])
             N.tell([x.sales] + N.people(OWNER), f"Return counts don't match: {exam}",
                    f"{sales} handed back {x.sales_count:,}; the store counted {qty:,}. Count the copies again together.", "/field/copies",
                    Notification.Level.ACTION)
@@ -997,7 +998,7 @@ def store_summary(request):
     # While a term exam is closing, the store keeper does a final blind count, so they don't see what should be left.
     closing = set(ExamSeries.objects.filter(closing_started_at__isnull=False, closed_at__isnull=True).values_list("id", flat=True))
     blind = role_of(request) == STORE
-    retry = set(StoreCountTry.objects.values_list("exam_id", flat=True))
+    retry = dict(StoreCountTry.objects.order_by("created_at").values_list("exam_id", "qty"))
     for e in sorted(L.exams.values(), key=lambda x: x.created_at, reverse=True):
         st = L.exam_stats(e)
         printed = L.print_for(e.id)
@@ -1010,7 +1011,8 @@ def store_summary(request):
                       "to_count": bool(printed) and st["counted"] is None and not e.closed_at, "closed": bool(e.closed_at),
                       "printed_at": printed.done_at if printed else None,
                       "disputed": any(r.exam_id == e.id and r.disputed for r in L.receipts),
-                      "count_again": not hide and st["counted"] is None and e.id in retry})
+                      "count_again": not hide and st["counted"] is None and e.id in retry,
+                      "last_try": retry.get(e.id) if not hide and st["counted"] is None else None})
     sales = []
     for u in L.sales_people():
         st = L.sales_stats(u.id)

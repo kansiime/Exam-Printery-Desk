@@ -1,16 +1,16 @@
 "use client";
 import { MyDashboard } from "@/components/MyDashboard";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Shell } from "@/components/Shell";
-import { CancelOrReport, DataTable, EmptyCard, ErrorNote, Feed, PageHead, Pill, T, useAction, useToast } from "@/components/ui";
+import { CancelOrReport, EmptyCard, ErrorNote, Feed, PageHead, Pill, T, useAction, useToast } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { type Me, useData } from "@/lib/session";
 import { DayClosesToConfirm } from "@/components/DayClose";
 import { RequestMoreCopies } from "@/components/CopyRequests";
 import { ClassSplit, type Split, splitBody } from "@/components/ClassSplit";
-import { split } from "@/components/StockMoves";
-import { type StoreExam, issuePill, useStoreData } from "@/components/StoreWork";
+import { rank, split } from "@/components/StockMoves";
+import { CountTable, type StoreExam, issuePill, useStoreData } from "@/components/StoreWork";
 
 type Closing = { id: number; title: string; exams: { exam: number; label: string; state: "to_count" | "count_again" | "done"; counted_by: string }[] }[];
 type Receipt = { id: number; exam_name: string; qty: number; serial_from: number | null; serial_to: number | null; created_at: string };
@@ -24,6 +24,9 @@ function Store({ me }: { me: Me }) {
   const closing = useData<Closing>(me.role === "store" ? "leftover-counts" : null);
   const receipts = useData<Receipt[]>("receipts");
   const reload = () => { reloadMoves(); receipts.reload(); closing.reload(); };
+  // Exams that need serial numbers or a split by class keep their own card; the rest are counted in one table.
+  const foldSimple = exams.filter((e) => e.to_count && e.level && !e.numbered);
+  const foldSpecial = exams.filter((e) => e.to_count && (!e.level || e.numbered));
   const moves = [
     ...(issues.data ?? []).map((x) => ({ key: "i" + x.id, at: x.created_at, text: <>{x.by_role && x.by_role !== "store" ? <>{x.by} gave</> : "Issued"} <b>{fmt(x.qty)}</b> of {x.exam_name} to {x.sales_name} {issuePill(x)}</>, act: <CancelOrReport type="issue" id={x.id} onDone={reload} /> })),
     ...(returns.data ?? []).map((x) => ({ key: "r" + x.id, at: x.created_at, text: !x.counted_at && !x.accepted_at && !x.disputed ? <>{x.sales_name} handed back copies of {x.exam_name} <Pill cls="p-fold">To count</Pill></> : <>Received <b>{fmt(x.qty)}</b> of {x.exam_name} back from {x.sales_name}{x.disputed ? <> <Pill cls="p-bad">Waiting for owner</Pill></> : !x.accepted_at ? <> <Pill cls="p-fold">{(x.count_tries ?? 0) > 0 ? "Counts differ: count again together" : `Waiting for ${x.sales_name}'s count`}</Pill></> : null}</>, act: <CancelOrReport type="return" id={x.id} onDone={reload} /> })),
@@ -35,8 +38,16 @@ function Store({ me }: { me: Me }) {
       <ErrorNote error={sum.error} />
       <MyDashboard />
       <section className="block">
-        <h3>Fold and count</h3>
-        {exams.filter((e) => e.to_count).map((e) => <CountTicket key={e.id} exam={e} onDone={reload} />)}
+        {!foldSimple.length && <h3>Fold and count</h3>}
+        {!!foldSimple.length && <CountTable title="Fold and count printed copies" onDone={reload}
+          intro="Fold and count each class yourself and type what you counted. You don't see the printer's number; a class is in stock when the counts match."
+          againNote="Fold and count those classes again carefully. If it still doesn't match, the owner decides."
+          rows={foldSimple.map((e) => ({ id: e.id, ...split(e.name), sub: `Printed ${when(e.printed_at)}`, again: !!e.count_again, last: e.last_try }))}
+          send={async (id, qty) => {
+            try { const res = await api<{ disputed?: boolean }>("receipts", { body: { exam: id, qty } }); return res?.disputed ? "owner" : "ok"; }
+            catch (err) { if (err instanceof ApiError && err.status === 400 && (err.fields.qty || "").startsWith("Your count doesn")) return "again"; throw err; }
+          }} />}
+        {foldSpecial.map((e) => <CountTicket key={e.id} exam={e} onDone={reload} />)}
         {!exams.some((e) => e.to_count) && <EmptyCard icon="box">Nothing waiting to count. Exams appear here when the printer taps “Post printed”.</EmptyCard>}
         {!!sum.data?.printing.length && (
           <div className="panel">
@@ -48,19 +59,47 @@ function Store({ me }: { me: Me }) {
       {(closing.data ?? []).map((c) => <FinalCount key={c.id} c={c} onDone={reload} />)}
       <section className="block">
         <h3>Stock</h3>
-        <DataTable<StoreExam & { orders: number }> rows={byClass(exams.filter((e) => e.counted != null))} rowKey={(e) => e.id} empty="No stock yet."
-          columns={[
-            { label: "Exam", cell: (e) => <><b>{e.name}</b>{e.orders > 1 && <span className="mini"> · {e.orders} orders</span>}{e.disputed && <> <Pill cls="p-bad">Waiting for owner</Pill></>}</> },
-            { label: "Counted", cell: (e) => fmt(e.counted) },
-            { label: "Issued", cell: (e) => fmt(e.issued) },
-            { label: "Returned", cell: (e) => fmt(e.returned) },
-            { label: "In store", cell: (e) => e.final_count ? <span className="mini">Final count: count what is there</span> : <b>{fmt(e.in_store)}</b>, bad: (e) => (e.in_store ?? 0) < 0 },
-          ]} />
+        <StockTable rows={byClass(exams.filter((e) => e.counted != null))} />
       </section>
       <DayClosesToConfirm />
       {me.role === "store" && <RequestMoreCopies who="store" />}
       <section className="panel"><h3>Recent store movements</h3><Feed items={moves} empty="Counts, issues and returns appear here." /></section>
     </>
+  );
+}
+
+/** Stock by term exam, a row per class; anything blocking a class is written out under it. */
+function StockTable({ rows }: { rows: (StoreExam & { orders: number })[] }) {
+  if (!rows.length) return <p className="mini">No stock yet. Printed copies appear here once you have counted them.</p>;
+  const groups = new Map<string, typeof rows>();
+  for (const e of rows) { const g = split(e.name).group; groups.set(g, [...(groups.get(g) ?? []), e]); }
+  const sum = (rs: typeof rows, f: (e: StoreExam) => number | null) => rs.reduce((t, e) => t + (f(e) ?? 0), 0);
+  return (
+    <div className="examstable"><div className="tablewrap"><table className="movetable">
+      <thead><tr><th>Class</th><th className="n">Counted in</th><th className="n">Issued</th><th className="n">Returned</th><th className="n">In store now</th></tr></thead>
+      <tbody>
+        {[...groups.entries()].map(([g, rs]) => [
+          <tr key={"g" + g} className="grp"><td colSpan={4}>{g}</td><td className="n">{rs.some((e) => e.final_count) ? "" : fmt(sum(rs, (e) => e.in_store))}</td></tr>,
+          ...rs.sort((a, b) => rank(split(a.name).cls) - rank(split(b.name).cls)).map((e) => {
+            const low = !e.final_count && (e.in_store ?? 0) <= 0;
+            return (
+              <Fragment key={e.id}>
+                <tr className={e.disputed || (e.in_store ?? 0) < 0 ? "problem" : ""}>
+                  <td><b>{split(e.name).cls}</b>{e.orders > 1 && <span className="mini"> · {e.orders} orders</span>}</td>
+                  <td className="n">{fmt(e.counted)}</td><td className="n">{fmt(e.issued)}</td><td className="n">{fmt(e.returned)}</td>
+                  <td className={`n ${(e.in_store ?? 0) < 0 ? "bad" : ""}`}>{e.final_count ? <span className="mini">Final count</span> : <b>{fmt(e.in_store)}</b>}</td>
+                </tr>
+                {(e.disputed || e.final_count || low) && <tr className="noterow"><td colSpan={5}>
+                  {e.disputed && <div className="badtext">⚠ Your count differs from the printer&apos;s. The owner decides the right number; you can&apos;t issue this class until then.</div>}
+                  {e.final_count && <div className="mini">Closing the term: count the copies left without seeing the records (see “Final count” above).</div>}
+                  {low && !e.disputed && <div className="mini">None left in the store.</div>}
+                </td></tr>}
+              </Fragment>
+            );
+          }),
+        ])}
+      </tbody>
+    </table></div></div>
   );
 }
 
