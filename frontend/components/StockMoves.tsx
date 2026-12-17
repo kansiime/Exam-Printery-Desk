@@ -9,10 +9,10 @@ export type MoveExam = { id: number; name: string; numbered?: boolean; in_store:
 export type MoveSales = { id: number; name: string; holding: Record<string, number> };
 
 const ORDER = ["P.7", "P.6", "P.5", "P.4", "P.3", "P.2", "P.1", "Top", "Middle", "Baby"];
-const rank = (c: string) => { const i = ORDER.findIndex((o) => c.toLowerCase().startsWith(o.toLowerCase())); return i < 0 ? 99 : i; };
+export const rank = (c: string) => { const i = ORDER.findIndex((o) => c.toLowerCase().startsWith(o.toLowerCase())); return i < 0 ? 99 : i; };
 
 /** "EOT Term 1 2026 · P.7" → group "EOT Term 1 2026", class "P.7". */
-function split(name: string) {
+export function split(name: string) {
   const i = name.lastIndexOf(" · ");
   return i < 0 ? { group: name, cls: "Copies" } : { group: name.slice(0, i), cls: name.slice(i + 3) };
 }

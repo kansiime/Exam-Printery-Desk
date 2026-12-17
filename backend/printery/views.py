@@ -552,27 +552,40 @@ class ReturnViewSet(CreateListViewSet):
 
     @action(detail=False, methods=["post"], url_path="hand-back")
     def hand_back(self, request):
-        """The sales person hands copies back at the store and taps "Handed over" with their own count.
-        The store keeper then counts them blind."""
-        exam = Exam.objects.filter(pk=request.data.get("exam")).first()
-        if not exam:
-            return Response({"exam": "Choose the exam."}, status=400)
+        """The sales person hands copies back at the store and taps "Handed over" with their own count, for one class
+        ({exam, counted}) or several from their table ({rows: [{exam, counted}]}, all or nothing). The store keeper
+        then counts them blind."""
+        rows = request.data.get("rows")
+        if rows is None:
+            rows = [{"exam": request.data.get("exam"), "counted": request.data.get("counted")}]
         try:
-            counted = int(request.data.get("counted"))
-            assert counted > 0
-        except (TypeError, ValueError, AssertionError):
+            rows = [{"exam": int(r.get("exam")), "counted": int(r.get("counted") or 0)} for r in rows if r]
+        except (TypeError, ValueError):
             return Response({"counted": "Count the copies you are handing back and enter the number."}, status=400)
-        if exam.closed_at:
-            return Response({"exam": "This term exam is closed."}, status=400)
-        holding = Ledger().sales_stats(request.user.id)["per_exam"].get(exam.id, 0)
-        if counted > holding:
-            return Response({"counted": f"You hold only {holding:,} copies of this exam."}, status=400)
-        x = Return.objects.create(exam=exam, sales=request.user, qty=counted, sales_count=counted, handed_at=timezone.now(),
-                                  created_by=request.user)
-        N.tell_roles([STORE], f"{request.user.display_name} handed back copies of {exam.name}",
-                     "Count them yourself and enter how many you received.", "/store", Notification.Level.ACTION)
+        rows = [r for r in rows if r["counted"] > 0]
+        if not rows:
+            return Response({"counted": "Count the copies you are handing back and enter the number."}, status=400)
+        exams = {e.id: e for e in Exam.objects.filter(pk__in=[r["exam"] for r in rows])}
+        holding = Ledger().sales_stats(request.user.id)["per_exam"]
+        for r in rows:
+            e = exams.get(r["exam"])
+            if not e:
+                return Response({"exam": "Choose the exam."}, status=400)
+            if e.closed_at:
+                return Response({"exam": f"{e.name} is closed."}, status=400)
+            if r["counted"] > holding.get(e.id, 0):
+                return Response({"counted": f"{e.name}: you hold only {holding.get(e.id, 0):,} copies."}, status=400)
+        made = []
+        with transaction.atomic():
+            for r in rows:
+                made.append(Return.objects.create(exam=exams[r["exam"]], sales=request.user, qty=r["counted"], sales_count=r["counted"],
+                                                  handed_at=timezone.now(), created_by=request.user))
+        names = ", ".join(x.exam.name for x in made)
+        N.tell_roles([STORE], f"{request.user.display_name} handed back copies",
+                     f"{names}. Count them yourself and enter how many you received.", "/store", Notification.Level.ACTION)
         N.check_findings()
-        return Response(S.ReturnSerializer(x, context={"request": request}).data, status=201)
+        data = S.ReturnSerializer(made, many=True, context={"request": request}).data
+        return Response(data if request.data.get("rows") is not None else data[0], status=201)
 
     @action(detail=True, methods=["post"])
     def count(self, request, pk=None):

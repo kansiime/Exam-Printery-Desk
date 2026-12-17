@@ -75,3 +75,11 @@ def test_hand_back_still_different_goes_to_the_owner(api, team):
     done = post(api["owner"], f"/api/returns/{r['id']}/resolve/", {"qty": 5})
     assert done["accepted_at"] and "store's count" in done["resolution"]
     assert field(api)["holding"] == 35
+
+
+def test_hand_back_several_classes_from_the_table(api, team):
+    exam = full_flow(api, team)  # Musa holds 40 of one exam
+    bad = api["sales"].post("/api/returns/hand-back/", {"rows": [{"exam": exam["id"], "counted": 41}]}, format="json")
+    assert bad.status_code == 400 and "40" in bad.data["counted"]
+    made = post(api["sales"], "/api/returns/hand-back/", {"rows": [{"exam": exam["id"], "counted": 3}, {"exam": exam["id"], "counted": 0}]})
+    assert len(made) == 1 and field(api)["holding"] == 37
