@@ -828,3 +828,12 @@ table.movetable .show-sm { display: none; }
 .periodsum .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .periodsum .kpi { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
 .periodsum .kpi b { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+
+/* Store pages: a pointer to work waiting on another page */
+.waitlinks { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
+.waitlink { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface, #fff); color: inherit; text-decoration: none; }
+.waitlink b { font-size: 1.1rem; }
+.waitlink span { margin-left: auto; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.waitlink:hover { border-color: var(--accent); }
+.pagelead { margin: 0 0 14px; color: var(--muted); }
+.pagelead a { font-weight: 600; }

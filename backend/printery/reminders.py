@@ -136,7 +136,7 @@ def branch_reminders(now=None):
         if age > ACCEPT_OWNER:
             recipients = owners + ([L.users[x.created_by_id]] if x.created_by_id in L.users else [])
             send(recipients, f"{L.name(x.sales_id)} has not accepted {x.qty:,} copies of {name}",
-                 f"Issued {hours(age)} hours ago.", "/store", URGENT, f"rem:issue:{x.id}:2")
+                 f"Issued {hours(age)} hours ago.", "/store/issue", URGENT, f"rem:issue:{x.id}:2")
 
     # 4. Cash held too long (sales people and store keepers), once a day
     for u in L.sales_people():

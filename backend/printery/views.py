@@ -383,7 +383,7 @@ class IssueViewSet(CreateListViewSet):
                    "enter how many you received.", "/field", Notification.Level.ACTION)
             N.tell_roles([STORE], f"Hand over {x.exam.name} to {x.sales.display_name}",
                          f"{by} gave {x.sales.display_name} {x.qty:,} copies. When they come, hand them over and tap "
-                         "\"Handed over\"; they then count them in front of you.", "/store", Notification.Level.ACTION)
+                         "\"Handed over\"; they then count them in front of you.", "/store/issue", Notification.Level.ACTION)
         N.check_findings()
 
     @action(detail=False, methods=["post"])
@@ -428,7 +428,7 @@ class IssueViewSet(CreateListViewSet):
                    "Count them now and enter how many you received.", "/field", Notification.Level.ACTION)
             if issue.created_by and issue.created_by != request.user:
                 N.tell([issue.created_by], f"{issue.exam.name} handed over to {issue.sales.display_name}",
-                       f"{request.user.display_name} handed over the copies. {issue.sales.display_name} is counting them.", "/store")
+                       f"{request.user.display_name} handed over the copies. {issue.sales.display_name} is counting them.", "/store/issue")
         return Response(S.IssueSerializer(issue, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])
@@ -451,13 +451,13 @@ class IssueViewSet(CreateListViewSet):
         if counted == issue.qty:
             issue.accepted_at = timezone.now()
             issue.save(update_fields=["sales_count", "count_tries", "accepted_at"])
-            N.tell(keepers, f"{name} counted and accepted {issue.qty:,} copies of {exam}", "Counts match.", "/store")
+            N.tell(keepers, f"{name} counted and accepted {issue.qty:,} copies of {exam}", "Counts match.", "/store/issue")
             return Response(S.IssueSerializer(issue, context={"request": request}).data)
         if issue.count_tries < self.TRIES:
             issue.save(update_fields=["sales_count", "count_tries"])
             N.tell(keepers + N.people(OWNER), f"{name}'s count doesn't match: {exam}",
                    f"{issue.qty:,} copies were issued; {name} counted {counted:,}. Count the copies again together at the store.",
-                   "/store", Notification.Level.ACTION)
+                   "/store/issue", Notification.Level.ACTION)
             return Response({"counted": "Your count doesn't match what was issued. Nothing was accepted. Count the copies "
                                         "again together with the store keeper, then enter the new count.", "matched": False}, status=400)
         issue.disputed = True
@@ -491,7 +491,7 @@ class IssueViewSet(CreateListViewSet):
         x.resolution = f"{request.user.display_name} decided {qty:,} ({whose})" + (f": {note}" if note else "")
         x.save()
         N.tell([u for u in [x.created_by, x.sales] if u and u != request.user], f"Copies of {x.exam.name} for {x.sales.display_name} decided",
-               f"{request.user.display_name} set it to {qty:,} copies.", "/store")
+               f"{request.user.display_name} set it to {qty:,} copies.", "/store/issue")
         N.check_findings()
         return Response(S.IssueSerializer(x, context={"request": request}).data)
 
@@ -582,7 +582,7 @@ class ReturnViewSet(CreateListViewSet):
                                                   handed_at=timezone.now(), created_by=request.user))
         names = ", ".join(x.exam.name for x in made)
         N.tell_roles([STORE], f"{request.user.display_name} handed back copies",
-                     f"{names}. Count them yourself and enter how many you received.", "/store", Notification.Level.ACTION)
+                     f"{names}. Count them yourself and enter how many you received.", "/store/returns", Notification.Level.ACTION)
         N.check_findings()
         data = S.ReturnSerializer(made, many=True, context={"request": request}).data
         return Response(data if request.data.get("rows") is not None else data[0], status=201)
@@ -645,12 +645,12 @@ class ReturnViewSet(CreateListViewSet):
         if counted == x.qty:
             x.accepted_at = timezone.now()
             x.save(update_fields=["sales_count", "count_tries", "accepted_at"])
-            N.tell(keeper, f"{name} confirmed the return of {exam}", f"Counts match: {x.qty:,} copies are back in the store.", "/store")
+            N.tell(keeper, f"{name} confirmed the return of {exam}", f"Counts match: {x.qty:,} copies are back in the store.", "/store/returns")
             return Response(S.ReturnSerializer(x, context={"request": request}).data)
         if x.count_tries < self.TRIES:
             x.save(update_fields=["sales_count", "count_tries"])
             N.tell(keeper + N.people(OWNER), f"Return counts don't match: {exam}",
-                   f"The store counted {x.qty:,}; {name} counted {counted:,}. Count the copies again together.", "/store",
+                   f"The store counted {x.qty:,}; {name} counted {counted:,}. Count the copies again together.", "/store/returns",
                    Notification.Level.ACTION)
             return Response({"counted": "Your count doesn't match the store keeper's. Nothing was saved. Count the copies "
                                         "again together with the store keeper, then enter the new count.", "matched": False}, status=400)
@@ -685,7 +685,7 @@ class ReturnViewSet(CreateListViewSet):
         x.resolution = f"{request.user.display_name} decided {qty:,} ({whose})" + (f": {note}" if note else "")
         x.save()
         N.tell([u for u in [x.created_by, x.sales] if u], f"Return of {x.exam.name} decided",
-               f"{request.user.display_name} set it to {qty:,} copies.", "/store")
+               f"{request.user.display_name} set it to {qty:,} copies.", "/store/returns")
         N.check_findings()
         return Response(S.ReturnSerializer(x, context={"request": request}).data)
 

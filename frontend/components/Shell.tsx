@@ -47,7 +47,10 @@ const TABS: Record<Me["role"], Tab[]> = {
   printer: [{ href: "/print", label: "Printing", short: "Printing", icon: "printer" }, WEEKLY, ACTIVITY],
   store: [
     { href: "/store", label: "Store", short: "Store", icon: "box" },
+    { href: "/store/issue", label: "Issue copies", short: "Issue", icon: "route" },
+    { href: "/store/returns", label: "Returns", short: "Returns", icon: "inbox" },
     { href: "/cash", label: "Cash", short: "Cash", icon: "coins" },
+    { href: "/store/report", label: "My report", short: "Report", icon: "chart" },
     WEEKLY,
     ACTIVITY,
   ],

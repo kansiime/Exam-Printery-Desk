@@ -142,10 +142,10 @@ def _store(L, user, today):
     to_hand = sum(1 for x in L.issues if not x.handed_at and not x.accepted_at)
     todo = [t for t in [
         {"text": "printed exams to fold and count", "count": to_count, "href": "/store"},
-        {"text": "copies given by the owner or manager, to hand over", "count": to_hand, "href": "/store"},
-        {"text": "issues not yet accepted by sales people", "count": not_accepted, "href": "/store"},
-        {"text": "copies handed back by sales people, to count", "count": sum(1 for x in L.pending_returns if not x.counted_at and not x.disputed), "href": "/store"},
-        {"text": "returns waiting for the sales person's count", "count": sum(1 for x in L.pending_returns if x.counted_at and not x.disputed), "href": "/store"},
+        {"text": "copies given by the owner or manager, to hand over", "count": to_hand, "href": "/store/issue"},
+        {"text": "issues not yet accepted by sales people", "count": not_accepted, "href": "/store/issue"},
+        {"text": "copies handed back by sales people, to count", "count": sum(1 for x in L.pending_returns if not x.counted_at and not x.disputed), "href": "/store/returns"},
+        {"text": "returns waiting for the sales person's count", "count": sum(1 for x in L.pending_returns if x.counted_at and not x.disputed), "href": "/store/returns"},
         {"text": "UGX with you, to hand to the manager", "count": cash["held"], "href": "/cash", "money": True},
     ] if t["count"]]
     active = {_day(x.created_at) for x in L.issues if x.created_by_id == user.id} | {

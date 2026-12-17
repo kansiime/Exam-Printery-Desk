@@ -60,8 +60,9 @@ function grouped(rows: Row[]) {
 
 /** Issue or take back several classes at once, as a table. The store keeper gets both tabs; the owner and managers
  *  give copies (the store keeper then hands them over). */
-export function StockMoves({ exams, sales, onDone, boss = false }: { exams: MoveExam[]; sales: MoveSales[]; onDone: () => void; boss?: boolean }) {
-  const [tab, setTab] = useState<"issue" | "return">("issue");
+export function StockMoves({ exams, sales, onDone, boss = false, only }: { exams: MoveExam[]; sales: MoveSales[]; onDone: () => void; boss?: boolean; only?: "issue" | "return" }) {
+  const [picked, setTab] = useState<"issue" | "return">("issue");
+  const tab = only ?? (boss ? "issue" : picked);
   const [who, setWho] = useState<number | null>(null);
   const person = sales.find((s) => s.id === who) ?? sales[0];
   const first = person?.name.split(" ")[0] ?? "They";
@@ -77,7 +78,7 @@ export function StockMoves({ exams, sales, onDone, boss = false }: { exams: Move
   })) : [];
   return (
     <section className="panel stockmoves">
-      {!boss && (
+      {!boss && !only && (
         <div className="seg" role="tablist">
           <button type="button" role="tab" aria-selected={tab === "issue"} className={tab === "issue" ? "on" : ""} onClick={() => setTab("issue")}>Issue copies</button>
           <button type="button" role="tab" aria-selected={tab === "return"} className={tab === "return" ? "on" : ""} onClick={() => setTab("return")}>Receive returns</button>
