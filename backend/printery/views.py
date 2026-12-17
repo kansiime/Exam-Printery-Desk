@@ -352,7 +352,7 @@ class IssueViewSet(CreateListViewSet):
     TRIES = 2
 
     def get_queryset(self):
-        qs = Issue.objects.select_related("exam", "sales", "created_by")
+        qs = Issue.objects.select_related("exam", "sales", "created_by", "handed_by")
         if role_of(self.request) == SALES:
             qs = qs.filter(sales=self.request.user)
         if self.request.query_params.get("disputed"):
@@ -362,12 +362,16 @@ class IssueViewSet(CreateListViewSet):
     def get_permissions(self):
         if self.action == "accept":
             return [roles(SALES)()]
+        if self.action == "handover":
+            return [roles(STORE)()]
         return super().get_permissions()
 
     def perform_create(self, serializer):
-        x = serializer.save(created_by=self.request.user)
+        store = role_of(self.request) == STORE
+        # The store keeper hands copies over as they issue them; copies given by a boss wait for "Handed over".
+        x = serializer.save(created_by=self.request.user, **({"handed_at": timezone.now(), "handed_by": self.request.user} if store else {}))
         by = self.request.user.display_name
-        if role_of(self.request) == STORE:
+        if store:
             # No number: the sales person counts the copies themselves (blind count).
             N.tell([x.sales], f"{by} gave you copies of {x.exam.name}",
                    "Count them yourself and enter how many you received.", "/field", Notification.Level.ACTION)
@@ -375,18 +379,34 @@ class IssueViewSet(CreateListViewSet):
             # The owner or a manager distributed them: the copies are in the store, so the sales person collects
             # them there and counts them in front of the store keeper.
             N.tell([x.sales], f"{by} gave you copies of {x.exam.name}",
-                   "Collect them from the store. Count them there yourself and enter how many you received.", "/field",
-                   Notification.Level.ACTION)
+                   "Collect them from the store. Once the store keeper hands them over, count them there yourself and "
+                   "enter how many you received.", "/field", Notification.Level.ACTION)
             N.tell_roles([STORE], f"Hand over {x.exam.name} to {x.sales.display_name}",
-                         f"{by} gave {x.sales.display_name} {x.qty:,} copies. Hand them over when they come; they count "
-                         "them in front of you.", "/store", Notification.Level.ACTION)
+                         f"{by} gave {x.sales.display_name} {x.qty:,} copies. When they come, hand them over and tap "
+                         "\"Handed over\"; they then count them in front of you.", "/store", Notification.Level.ACTION)
         N.check_findings()
 
     def _keepers(self, issue):
         """Who handed the copies over: the store keeper who issued them, or every store keeper when a boss did."""
+        if issue.handed_by and issue.handed_by.role == User.Role.STORE:
+            return [issue.handed_by] + ([issue.created_by] if issue.created_by and issue.created_by != issue.handed_by else [])
         if issue.created_by and issue.created_by.role == User.Role.STORE:
             return [issue.created_by]
         return N.people(STORE) + ([issue.created_by] if issue.created_by else [])
+
+    @action(detail=True, methods=["post"])
+    def handover(self, request, pk=None):
+        """The store keeper confirms they physically handed the copies to the sales person."""
+        issue = self.get_object()
+        if not issue.handed_at:
+            issue.handed_at, issue.handed_by = timezone.now(), request.user
+            issue.save(update_fields=["handed_at", "handed_by"])
+            N.tell([issue.sales], f"{request.user.display_name} handed you copies of {issue.exam.name}",
+                   "Count them now and enter how many you received.", "/field", Notification.Level.ACTION)
+            if issue.created_by and issue.created_by != request.user:
+                N.tell([issue.created_by], f"{issue.exam.name} handed over to {issue.sales.display_name}",
+                       f"{request.user.display_name} handed over the copies. {issue.sales.display_name} is counting them.", "/store")
+        return Response(S.IssueSerializer(issue, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])
     def accept(self, request, pk=None):
@@ -395,6 +415,9 @@ class IssueViewSet(CreateListViewSet):
         issue = self.get_object()
         if issue.accepted_at or issue.disputed:
             return Response(S.IssueSerializer(issue, context={"request": request}).data)
+        if not issue.handed_at:
+            return Response({"counted": "The store keeper hasn't handed these copies over yet. Collect them at the store; "
+                                        "you can count once the store keeper taps \"Handed over\"."}, status=400)
         try:
             counted = int(request.data.get("counted"))
             assert counted >= 0
@@ -877,7 +900,7 @@ def field_summary(request):
     st = L.sales_stats(request.user.id)
     holding = [{"exam": k, "name": L.exams[k].name, "qty": v, "price": L.exams[k].price, "numbered": L.exams[k].numbered, "level": L.exams[k].level}
                for k, v in st["per_exam"].items() if v > 0 and k in L.exams and not L.exams[k].closed_at]
-    pending = S.IssueSerializer(Issue.objects.filter(id__in=st["pending_issues"]).select_related("exam", "sales", "created_by"), many=True,
+    pending = S.IssueSerializer(Issue.objects.filter(id__in=st["pending_issues"]).select_related("exam", "sales", "created_by", "handed_by"), many=True,
                                 context={"request": request}).data
     # Not "not_accepted": that would tell the sales person how many were issued before they count.
     returns = S.ReturnSerializer(Return.objects.filter(id__in=st["pending_returns"]).select_related("exam", "created_by"), many=True,

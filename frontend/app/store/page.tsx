@@ -16,7 +16,7 @@ type StoreExam = { id: number; name: string; level: string; numbered: boolean; c
   final_count?: boolean; to_count: boolean; printed_at: string | null; disputed?: boolean; count_again?: boolean };
 type Closing = { id: number; title: string; exams: { exam: number; label: string; state: "to_count" | "count_again" | "done"; counted_by: string }[] }[];
 type Summary = { printing: { exam: string; started_at: string; printer: string }[]; exams: StoreExam[]; sales: { id: number; name: string; cash_held: number; holding: Record<string, number> }[] };
-type Move = { id: number; exam_name: string; sales_name: string; qty: number; serials: string; created_at: string; by?: string; by_role?: string; accepted_at?: string | null; sales_count?: number | null; disputed?: boolean; count_tries?: number };
+type Move = { id: number; exam_name: string; sales_name: string; qty: number; serials: string; created_at: string; by?: string; by_role?: string; handed_at?: string | null; handed_by_name?: string; accepted_at?: string | null; sales_count?: number | null; disputed?: boolean; count_tries?: number };
 type Receipt = { id: number; exam_name: string; qty: number; serial_from: number | null; serial_to: number | null; created_at: string };
 
 export default function StorePage() {
@@ -57,14 +57,16 @@ function Store({ me }: { me: Me }) {
       {!!toHand.length && (
         <section className="block">
           <div className="sectiontitle"><h2>Copies to hand over</h2><span className="tabcount">{toHand.length}</span></div>
-          <p className="mini" style={{ margin: 0 }}>The owner or manager gave these copies to sales people. Hand them over when the sales person comes. They count the copies in front of you and enter their count on their phone.</p>
+          <p className="mini" style={{ margin: 0 }}>The owner or manager gave these copies to sales people. When the sales person comes, give them the copies and tap “Handed over”. They then count the copies in front of you and enter their count on their phone.</p>
           {toHand.map((x) => (
             <div className="ticket" key={x.id}>
               <div className="head"><div className="t"><div className="no">GIVEN {when(x.created_at).toUpperCase()} BY {(x.by || "").toUpperCase()}</div><h3>{x.exam_name}</h3></div>
                 <div style={{ textAlign: "right" }}><div className="big" style={{ fontSize: "1.3rem" }}>{fmt(x.qty)}</div><div className="mini">for {x.sales_name}</div></div></div>
-              {(x.count_tries ?? 0) > 0
+              {!x.handed_at
+                ? <HandOver x={x} onDone={reload} />
+                : (x.count_tries ?? 0) > 0
                 ? <div className="banner bad" style={{ margin: 0 }}><b>{x.sales_name}&apos;s count didn&apos;t match.</b> Count the copies again together, then {x.sales_name} enters the new count. If it still doesn&apos;t match, the owner decides.</div>
-                : <span className="mini">Waiting for {x.sales_name} to collect and count them.</span>}
+                : <span className="mini"><Pill cls="p-ready">Handed over</Pill> {when(x.handed_at)}{x.handed_by_name ? ` by ${x.handed_by_name}` : ""}. Waiting for {x.sales_name} to count them.</span>}
             </div>
           ))}
         </section>
@@ -174,11 +176,22 @@ function CountTicket({ exam, onDone }: { exam: StoreExam; onDone: () => void }) 
   );
 }
 
+function HandOver({ x, onDone }: { x: Move; onDone: () => void }) {
+  const { busy, run } = useAction();
+  return (
+    <div className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <span className="mini grow">When {x.sales_name} comes, give them the {fmt(x.qty)} copies, then tap “Handed over”. {x.sales_name} then counts them in front of you.</span>
+      <button disabled={busy} onClick={() => run(() => api(`issues/${x.id}/handover`, { body: {} }), `Handed over. ${x.sales_name} can now count them.`).then((ok) => { if (ok) onDone(); })}><T>Handed over</T></button>
+    </div>
+  );
+}
+
 function issuePill(x: Move) {
   if (x.accepted_at) return <Pill cls="p-ready">Counted and accepted</Pill>;
   if (x.disputed) return <Pill cls="p-bad">Waiting for owner</Pill>;
   if ((x.count_tries ?? 0) > 0) return <Pill cls="p-bad">Counts differ: count again together</Pill>;
-  return <Pill cls="p-fold">{x.by_role && x.by_role !== "store" ? `To hand over · waiting for ${x.sales_name}'s count` : "Waiting for their count"}</Pill>;
+  if (!x.handed_at) return <Pill cls="p-fold">To hand over</Pill>;
+  return <Pill cls="p-fold">{`Waiting for ${x.sales_name}'s count`}</Pill>;
 }
 
 function ReturnForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summary["sales"]; onDone: () => void }) {

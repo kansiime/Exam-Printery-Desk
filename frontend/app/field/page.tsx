@@ -15,7 +15,7 @@ import { ClassSplit, type Split, splitForm, splitTotal } from "@/components/Clas
 import { SchoolPicker } from "@/components/SchoolPicker";
 
 type Holding = { exam: number; name: string; level: string; qty: number; price: number; numbered: boolean };
-type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; by_role: string; sales_count: number | null; count_tries: number; disputed: boolean };
+type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; by_role: string; handed_at: string | null; sales_count: number | null; count_tries: number; disputed: boolean };
 type Field = { holding: number; sold: number; cash_held: number; debt: number; momo: number; holding_by_exam: Holding[]; pending_issues: Issue[]; pending_returns: PendingReturn[] };
 type PendingReturn = { id: number; exam_name: string; by: string; created_at: string; count_tries: number };
 type School = { id: number; name: string; district: string };
@@ -225,12 +225,19 @@ function IssueTicket({ x, onDone }: { x: Issue; onDone: () => void }) {
       <span className="mini">Your count still didn&apos;t match after counting again, so the owner will decide the right number. You can&apos;t sell these copies until then.</span>
     </div>
   );
+  if (!x.handed_at) return (
+    <div className="ticket">
+      <div className="head"><div className="t"><div className="no">GIVEN {when(x.created_at).toUpperCase()} BY {x.by.toUpperCase()}</div><h3>{x.exam_name}</h3></div><Pill cls="p-fold">Collect at the store</Pill></div>
+      <span className="mini">{x.by} gave you these copies. Go to the store to collect them. Once the store keeper taps “Handed over”, count them there and enter your count here.</span>
+      <div><button type="button" className="ghost" onClick={onDone}>Check again</button></div>
+    </div>
+  );
   return (
     <div className="ticket">
       <div className="head"><div className="t"><div className="no">GIVEN {when(x.created_at).toUpperCase()} BY {x.by.toUpperCase()}</div><h3>{x.exam_name}</h3></div>
-        {again ? <Pill cls="p-bad">Count again</Pill> : <Pill cls="p-fold">{fromBoss ? "Collect at the store" : "Count them"}</Pill>}</div>
+        {again ? <Pill cls="p-bad">Count again</Pill> : <Pill cls="p-fold">Count them</Pill>}</div>
       {again && <div className="banner bad" style={{ margin: 0 }}><b>Your count didn&apos;t match what was issued.</b> Nothing was accepted. Count the copies again together with the store keeper, then enter the new count. If it still doesn&apos;t match, the owner will decide.</div>}
-      {!again && fromBoss && <span className="mini">{x.by} gave you these copies. Go to the store to collect them, and count them there in front of the store keeper.</span>}
+      {!again && fromBoss && <span className="mini">The store keeper has handed them over. Count them now, in front of the store keeper.</span>}
       <form className="row" onSubmit={async (e) => {
         e.preventDefault();
         const form = e.currentTarget;

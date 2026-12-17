@@ -139,8 +139,7 @@ def _store(L, user, today):
         x.qty for x in L.issues if x.exam_id in open_ids) + sum(x.qty for x in L.returns if x.exam_id in open_ids)
     cash = L.store_cash(user.id)
     not_accepted = sum(1 for x in L.issues if not x.accepted_at)
-    store_ids = {u.id for u in L.users.values() if u.role == User.Role.STORE}
-    to_hand = sum(1 for x in L.issues if not x.accepted_at and x.created_by_id not in store_ids)
+    to_hand = sum(1 for x in L.issues if not x.handed_at and not x.accepted_at)
     todo = [t for t in [
         {"text": "printed exams to fold and count", "count": to_count, "href": "/store"},
         {"text": "copies given by the owner or manager, to hand over", "count": to_hand, "href": "/store"},

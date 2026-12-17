@@ -20,7 +20,7 @@ export function IssueForm({ exams, sales, onDone, title = "2. Issue copies to a 
   const exam = exams.find((e) => e.id === examId) ?? exams[0];
   return (
     <section className="panel">{title && <h3>{title}</h3>}
-      {boss && <p className="mini" style={{ margin: 0 }}>The store keeper is told to hand the copies over. The sales person collects them at the store and counts them there; they become theirs only when the count matches.</p>}
+      {boss && <p className="mini" style={{ margin: 0 }}>The store keeper is told to hand the copies over and taps “Handed over” when the sales person collects them. The sales person then counts them at the store; they become theirs only when the count matches.</p>}
       <form onSubmit={async (e) => {
         e.preventDefault();
         const form = e.currentTarget, f = new FormData(form);

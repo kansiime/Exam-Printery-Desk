@@ -276,6 +276,10 @@ class Issue(Cancellable):
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolved_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     resolution = models.CharField(max_length=300, blank=True)
+    # When the owner or a manager gives copies, the store keeper taps "Handed over" once the sales person collects
+    # them; only then can the sales person count. When the store keeper issues, it is handed over at once.
+    handed_at = models.DateTimeField(null=True, blank=True)
+    handed_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     history = HistoricalRecords()
 
 
