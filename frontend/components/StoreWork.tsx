@@ -204,3 +204,45 @@ export function HandOverTable({ items, onDone, canHand = true }: { items: Move[]
     </section>
   );
 }
+
+/** Every hand-out of copies, newest first, as one table: date, sales person, class, copies, who gave them and where it stands. */
+export function IssuedTable({ issues, act }: { issues: Move[]; act?: (x: Move) => React.ReactNode }) {
+  const [who, setWho] = useState("");
+  const [shown, setShown] = useState(25);
+  const people = [...new Set(issues.map((x) => x.sales_name))].sort();
+  const rows = issues.filter((x) => !who || x.sales_name === who).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const total = rows.reduce((t, x) => t + (x.qty ?? 0), 0);
+  return (
+    <section className="panel stockmoves">
+      <div className="toprow">
+        <label>Sales person<select value={who} onChange={(e) => { setWho(e.target.value); setShown(25); }}>
+          <option value="">Everyone</option>{people.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select></label>
+        <span className="mini">{fmt(rows.length)} hand-out{rows.length === 1 ? "" : "s"} · {fmt(total)} copies{who ? ` to ${who}` : ""}</span>
+      </div>
+      {!rows.length ? <p className="mini" style={{ margin: 0 }}>No copies given out yet.</p> : (
+        <div className="tablewrap"><table className="movetable issuedtable">
+          <thead><tr><th className="hide-sm">Date</th><th>Class</th><th className="hide-sm">Sales person</th><th className="n">Copies</th><th className="hide-sm">Status</th>{act && <th className="hide-sm" />}</tr></thead>
+          <tbody>
+            {rows.slice(0, shown).map((x) => {
+              const { group, cls } = splitName(x.exam_name);
+              return (
+                <tr key={x.id}>
+                  <td className="hide-sm mini">{when(x.created_at)}</td>
+                  <td><b>{cls}</b><span className="mini sub">{group}</span>
+                    <span className="mini show-sm-block">{when(x.created_at)} · {x.sales_name} · {x.accepted_at ? "accepted" : x.disputed ? "waiting for owner" : "not yet accepted"}</span></td>
+                  <td className="hide-sm">{x.sales_name}</td>
+                  <td className="n"><b>{fmt(x.qty ?? 0)}</b></td>
+                  <td className="hide-sm">{issuePill(x)}{x.by_role && x.by_role !== "store" && <span className="mini sub">given by {x.by}</span>}</td>
+                  {act && <td className="hide-sm">{act(x)}</td>}
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot><tr><td className="hide-sm">Total</td><td><span className="show-sm">Total</span></td><td className="hide-sm" /><td className="n">{fmt(total)}</td><td className="hide-sm" />{act && <td className="hide-sm" />}</tr></tfoot>
+        </table></div>
+      )}
+      {rows.length > shown && <div><button type="button" className="ghost" onClick={() => setShown(shown + 25)}>Show more ({fmt(rows.length - shown)} left)</button></div>}
+    </section>
+  );
+}

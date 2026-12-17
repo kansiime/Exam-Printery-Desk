@@ -879,7 +879,7 @@ table.invtable td:first-child { white-space: nowrap; }
 .replib-pick { margin: 0; }
 .replib-pick select { width: 100%; }
 .daily { display: grid; gap: 12px; }
-.daily-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.daily-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .daily-controls label { margin: 0; min-width: 220px; }
 table.dailytable th.dt { text-align: center; line-height: 1.1; font-size: .66rem; }
 table.dailytable th.dt span { display: block; font-size: .95rem; color: var(--ink); letter-spacing: 0; }
@@ -908,3 +908,9 @@ table.selltable td:first-child, table.selltable th:first-child { text-align: lef
 /* A file picker that looks like a ghost button (e.g. "Add signed photo") */
 label.ghostbtn { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 12px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-weight: 600; font-size: .88rem; cursor: pointer; white-space: nowrap; }
 label.ghostbtn.busy { opacity: .6; pointer-events: none; }
+
+/* Copies given out: text columns read left to right */
+table.issuedtable td:not(.n), table.issuedtable th:not(.n) { text-align: left; }
+table.issuedtable .sub { display: block; margin-top: 2px; }
+table.issuedtable td .p-fold, table.issuedtable td .p-bad, table.issuedtable td .p-ready { white-space: nowrap; }
+@media (max-width: 600px) { table.issuedtable td:first-child, table.issuedtable td:nth-child(2) { white-space: normal; } }

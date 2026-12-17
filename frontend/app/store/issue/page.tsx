@@ -4,7 +4,8 @@ import { Shell } from "@/components/Shell";
 import { ErrorNote } from "@/components/ui";
 import { type Me } from "@/lib/session";
 import { StockMoves } from "@/components/StockMoves";
-import { HandOverTable, WaitingElsewhere, useStoreData } from "@/components/StoreWork";
+import { HandOverTable, IssuedTable, WaitingElsewhere, useStoreData } from "@/components/StoreWork";
+import { CancelOrReport } from "@/components/ui";
 
 export default function IssuePage() {
   return <Shell allow={["store", "owner"]}>{(me) => <Issue me={me} />}</Shell>;
@@ -12,7 +13,7 @@ export default function IssuePage() {
 
 /** Copies going out of the store to sales people. */
 function Issue({ me }: { me: Me }) {
-  const { sum, exams, sales, reload, toHand, toCountBack } = useStoreData();
+  const { sum, issues, exams, sales, reload, toHand, toCountBack } = useStoreData();
   const boss = me.role !== "store";
   return (
     <>
@@ -24,6 +25,10 @@ function Issue({ me }: { me: Me }) {
       <section className="block">
         <h3>{boss ? "Give copies to a sales person" : "Issue copies to a sales person"}</h3>
         <StockMoves only="issue" boss={boss} exams={exams} sales={sales} onDone={reload} />
+      </section>
+      <section className="block">
+        <h3>Copies given out</h3>
+        <IssuedTable issues={issues.data ?? []} act={(x) => <CancelOrReport type="issue" id={x.id} onDone={reload} />} />
       </section>
       {!boss && <WaitingElsewhere items={[{ count: toCountBack.length, text: "of copies handed back, waiting to be counted", href: "/store/returns", go: "Returns" }]} />}
     </>

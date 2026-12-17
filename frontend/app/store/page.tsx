@@ -26,11 +26,20 @@ function Store({ me }: { me: Me }) {
   // Exams that need serial numbers or a split by class keep their own card; the rest are counted in one table.
   const foldSimple = exams.filter((e) => e.to_count && e.level && !e.numbered);
   const foldSpecial = exams.filter((e) => e.to_count && (!e.level || e.numbered));
-  const moves = [
-    ...(issues.data ?? []).map((x) => ({ key: "i" + x.id, at: x.created_at, text: <>{x.by_role && x.by_role !== "store" ? <>{x.by} gave</> : "Issued"} <b>{fmt(x.qty)}</b> of {x.exam_name} to {x.sales_name} {issuePill(x)}</>, act: <CancelOrReport type="issue" id={x.id} onDone={reload} /> })),
-    ...(returns.data ?? []).map((x) => ({ key: "r" + x.id, at: x.created_at, text: !x.counted_at && !x.accepted_at && !x.disputed ? <>{x.sales_name} handed back copies of {x.exam_name} <Pill cls="p-fold">To count</Pill></> : <>Received <b>{fmt(x.qty)}</b> of {x.exam_name} back from {x.sales_name}{x.disputed ? <> <Pill cls="p-bad">Waiting for owner</Pill></> : !x.accepted_at ? <> <Pill cls="p-fold">{(x.count_tries ?? 0) > 0 ? "Counts differ: count again together" : `Waiting for ${x.sales_name}'s count`}</Pill></> : null}</>, act: <CancelOrReport type="return" id={x.id} onDone={reload} /> })),
-    ...(receipts.data ?? []).map((x) => ({ key: "c" + x.id, at: x.created_at, text: <>Counted <b>{fmt(x.qty)}</b> of {x.exam_name}{x.serial_from != null ? ` (serials ${x.serial_from}–${x.serial_to})` : ""}</>, act: <CancelOrReport type="receipt" id={x.id} onDone={reload} /> })),
-  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 15);
+  type MoveRow = { key: string; at: string; what: string; name: string; person: string; qty: number | null; status: React.ReactNode; act: React.ReactNode };
+  const moves: MoveRow[] = [
+    ...(issues.data ?? []).map((x) => ({ key: "i" + x.id, at: x.created_at, what: x.by_role && x.by_role !== "store" ? `Given by ${x.by}` : "Issued", name: x.exam_name, person: x.sales_name, qty: x.qty,
+      status: issuePill(x), act: <CancelOrReport type="issue" id={x.id} onDone={reload} /> })),
+    ...(returns.data ?? []).map((x) => {
+      const toCount = !x.counted_at && !x.accepted_at && !x.disputed;
+      return { key: "r" + x.id, at: x.created_at, what: toCount ? "Handed back" : "Returned", name: x.exam_name, person: x.sales_name, qty: toCount ? null : x.qty,
+        status: toCount ? <Pill cls="p-fold">To count</Pill> : x.disputed ? <Pill cls="p-bad">Waiting for owner</Pill> : !x.accepted_at
+          ? <Pill cls="p-fold">{(x.count_tries ?? 0) > 0 ? "Counts differ: count again together" : `Waiting for ${x.sales_name}'s count`}</Pill> : <Pill cls="p-ready">Back in stock</Pill>,
+        act: <CancelOrReport type="return" id={x.id} onDone={reload} /> };
+    }),
+    ...(receipts.data ?? []).map((x) => ({ key: "c" + x.id, at: x.created_at, what: "Counted in", name: x.exam_name, person: "", qty: x.qty,
+      status: x.serial_from != null ? <span className="mini">Serials {x.serial_from}–{x.serial_to}</span> : null, act: <CancelOrReport type="receipt" id={x.id} onDone={reload} /> })),
+  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
 
   return (
     <>
@@ -61,7 +70,23 @@ function Store({ me }: { me: Me }) {
       </section>
       <DayClosesToConfirm />
       {me.role === "store" && <RequestMoreCopies who="store" />}
-      <section className="panel"><h3>Recent store movements</h3><Feed items={moves} empty="Counts, issues and returns appear here." /></section>
+      <section className="panel stockmoves"><h3>Recent store movements</h3>
+        {!moves.length ? <p className="mini" style={{ margin: 0 }}>Counts, issues and returns appear here.</p> : (
+          <div className="tablewrap"><table className="movetable issuedtable">
+            <thead><tr><th>Date</th><th>What</th><th>Class</th><th className="hide-sm">Sales person</th><th className="n">Copies</th><th className="hide-sm">Status</th><th className="hide-sm" /></tr></thead>
+            <tbody>{moves.map((m) => { const { group, cls } = split(m.name); return (
+              <tr key={m.key}>
+                <td className="mini">{when(m.at)}</td>
+                <td>{m.what}</td>
+                <td><b>{cls}</b><span className="mini sub">{group}</span>{m.person && <span className="mini show-sm-block">{m.person}</span>}</td>
+                <td className="hide-sm">{m.person || "—"}</td>
+                <td className="n"><b>{m.qty == null ? "—" : fmt(m.qty)}</b></td>
+                <td className="hide-sm">{m.status}</td>
+                <td className="hide-sm">{m.act}</td>
+              </tr>); })}</tbody>
+          </table></div>
+        )}
+      </section>
     </>
   );
 }
