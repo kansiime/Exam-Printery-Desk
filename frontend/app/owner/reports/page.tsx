@@ -3,10 +3,10 @@ import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, Disclosure, ErrorNote, PageHead, Pill, useAction, useToast } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { api, branchHeaders, download } from "@/lib/api";
+import { api, download } from "@/lib/api";
 import { fmt, today, ugx, when } from "@/lib/format";
 import { type Me, isAdmin, useData } from "@/lib/session";
-import { ManagerReportDownload } from "@/components/SalesReport";
+import { ReportLibrary } from "@/components/ReportLibrary";
 import { ReceiptDialog } from "@/components/Receipt";
 
 type Totals = { value: number; collected: number; costs: number; commission: number; profit: number; debt: number; copies: number; schools: number };
@@ -37,7 +37,7 @@ function Reports({ me }: { me: Me }) {
   const ranges = useMemo(presets, []);
   const [range, setRange] = useState<[string, string]>(ranges["This month"]);
   const [custom, setCustom] = useState(false);
-  const [tab, setTab] = useState<"exams" | "invoices" | "sales" | "schools" | "costs" | "staff">("exams");
+  const [tab, setTab] = useState<"reports" | "exams" | "invoices" | "sales" | "schools" | "costs">("reports");
   const [from, to] = range;
   const q = [from && `from=${from}`, to && `to=${to}`].filter(Boolean).join("&");
   const rep = useData<Report>(`reports${q ? "?" + q : ""}`);
@@ -55,33 +55,19 @@ function Reports({ me }: { me: Me }) {
     .map((u) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username }));
   const reload = () => { rep.reload(); expenses.reload(); };
 
-  async function downloadExcel(asPdf = false) {
-    try {
-      const query = [q, asPdf ? "file=pdf" : ""].filter(Boolean).join("&");
-      const res = await fetch(`/api/reports/excel/${query ? "?" + query : ""}`, { credentials: "same-origin", headers: branchHeaders() });
-      if (!res.ok) throw new Error();
-      const blob = await res.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `printery-report-${from || "start"}-to-${to || today()}.${asPdf ? "pdf" : "xlsx"}`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-    } catch { toast("Could not download the report. Try again."); }
-  }
-
   const t = d?.totals;
   const preset = Object.entries(ranges).find(([, r]) => r[0] === from && r[1] === to)?.[0] ?? "Custom";
   const spent = (t?.costs ?? 0) + (t?.commission ?? 0);
   const margin = t && t.value > 0 ? Math.round((t.profit / t.value) * 100) : null;
   const collectedPct = t && t.value > 0 ? Math.round((t.collected / t.value) * 100) : null;
   const TABS: [typeof tab, string, number | null][] = [
-    ["exams", "Exams", d?.exams.length ?? null], ["invoices", "Invoices", d?.invoices.length ?? null], ["sales", "Sales people", d?.sales.length ?? null],
-    ["schools", "Schools", d?.slow_payers.length ?? null], ["costs", "Costs", d?.expenses_by_category.length ?? null], ["staff", "Staff reports", null]];
+    ["reports", "All reports", null], ["exams", "Exams", d?.exams.length ?? null], ["invoices", "Invoices", d?.invoices.length ?? null], ["sales", "Sales people", d?.sales.length ?? null],
+    ["schools", "Schools", d?.slow_payers.length ?? null], ["costs", "Costs", d?.expenses_by_category.length ?? null]];
 
   return (
     <>
       <ErrorNote error={rep.error} />
-      <PageHead title="Reports" sub="Money in, money out and profit for the period you choose. Sales count by the date of the school visit, costs by the date you enter them. Debts are what schools owe today." />
+      <PageHead title="Reports" sub="Every report in one place: money, invoices, schools and debts, stock and printing, and each member of staff, as PDF or Excel. Choose the period first; sales count by the date of the school visit." />
 
       <section className="rep-bar noprint">
         <div className="seg" role="tablist" aria-label="Period">
@@ -95,13 +81,19 @@ function Reports({ me }: { me: Me }) {
           <label>To<input type="date" value={to} onChange={(e) => setRange([from, e.target.value])} /></label>
         </div>}
         <div className="rep-export">
-          <button type="button" className="ghost" onClick={() => downloadExcel()}>Excel</button>
-          <button type="button" className="ghost" onClick={() => downloadExcel(true)}>PDF</button>
-          <button type="button" className="ghost" onClick={() => window.print()}>Print</button>
+          {tab !== "reports" && <button type="button" className="ghost" onClick={() => window.print()}>Print</button>}
         </div>
       </section>
       <p className="rep-period">{from ? `${when(from)} to ${when(to || today())}` : "Since the start"} · {fmt(t?.copies)} {t?.copies === 1 ? "copy" : "copies"} sold to {fmt(t?.schools)} {t?.schools === 1 ? "school" : "schools"}</p>
 
+      <div className="seg rep-tabs noprint" role="tablist" aria-label="Report sections">
+        {TABS.map(([k, label, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+            {label}{n ? <span className="tabcount">{n}</span> : null}</button>
+        ))}
+      </div>
+
+      {tab !== "reports" && <>
       <div className="rep-kpis">
         <div className="rep-kpi"><span className="l">Sales value</span><b>{ugx(t?.value)}</b><span className="mini">what schools were charged</span></div>
         <div className="rep-kpi"><span className="l">Money collected</span><b>{ugx(t?.collected)}</b><span className="mini">{collectedPct != null ? `${collectedPct}% of sales value` : "cash and mobile money"}</span></div>
@@ -110,13 +102,8 @@ function Reports({ me }: { me: Me }) {
       </div>
 
       {t && t.value > 0 && <MoneyFlow t={t} />}
+      </>}
 
-      <div className="seg rep-tabs noprint" role="tablist" aria-label="Report sections">
-        {TABS.map(([k, label, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-            {label}{n ? <span className="tabcount">{n}</span> : null}</button>
-        ))}
-      </div>
 
       <div className={`tabpanel ${tab === "exams" ? "on" : ""}`}>
         <section className="block"><h2 className="printonly">Exams</h2>
@@ -211,26 +198,9 @@ function Reports({ me }: { me: Me }) {
         </section>
       </div>
 
-      <div className={`tabpanel noprint ${tab === "staff" ? "on" : ""}`}>
-        <div className="staff-reports">
-          <StaffCard title={isAdmin(me) ? "Your report" : "Your manager's report"} icon="star"
-            text={`Money, where the cash is, debts, each member of staff and today's problems, then what ${isAdmin(me) ? "you" : "you as manager"} did.`}>
-            <ManagerReportDownload />
-          </StaffCard>
-          {isAdmin(me) && managers.length > 0 && <StaffCard title="Branch managers" icon="users" text="Each manager's report for this period.">
-            {managers.map((u) => <button key={u.id} type="button" className="ghost" onClick={() => download(`manager-report/?${q || "period=all"}&manager=${u.id}&file=pdf`, `manager-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}</button>)}
-          </StaffCard>}
-          {printers.length > 0 && <StaffCard title="Printers" icon="printer" text="Every job with the meter before and after, spoilt sheets, paper used and meter gaps.">
-            {printers.map((u) => <button key={u.id} type="button" className="ghost" onClick={() => download(`printer-report/?${q || "period=all"}&printer=${u.id}&file=pdf`, `printer-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}</button>)}
-          </StaffCard>}
-          {storeKeepers.length > 0 && <StaffCard title="Store keepers" icon="box" text="Copies counted, issued and taken back, counts that matched, and cash received and handed over.">
-            {storeKeepers.map((u) => <button key={u.id} type="button" className="ghost" onClick={() => download(`store-report/?${q || "period=all"}&store=${u.id}&file=pdf`, `store-report-${u.name}.pdf`).catch((e) => toast(e.message))}>{u.name}</button>)}
-          </StaffCard>}
-          {(d?.sales.length ?? 0) > 0 && <StaffCard title="Sales people" icon="route" text="What each received, sold to each school, collected, handed in and is still owed.">
-            {d!.sales.map((s) => <button key={s.id} type="button" className="ghost" onClick={() => download(`sales-report/?${q || "period=all"}&sales=${s.id}&file=pdf`, `sales-report-${s.name}.pdf`).catch((e) => toast(e.message))}>{s.name}</button>)}
-          </StaffCard>}
-        </div>
-        <p className="mini">Each PDF covers the period chosen at the top.</p>
+      <div className={`tabpanel noprint ${tab === "reports" ? "on" : ""}`}>
+        <ReportLibrary me={me} q={q} periodLabel={preset === "Custom" ? `${from ? when(from) : "Start"} to ${when(to || today())}` : preset}
+          sales={(d?.sales ?? []).map((x) => ({ id: x.id, name: x.name }))} store={storeKeepers} printers={printers} managers={managers} />
       </div>
     </>
   );
@@ -273,16 +243,6 @@ function Ranked({ rows }: { rows: { key: string | number; name: string; value: n
       </li>
     ))}</ol>
   );
-}
-
-function StaffCard({ title, icon, text, children }: { title: string; icon: string; text: string; children: React.ReactNode }) {
-  return (
-    <div className="panel staffcard">
-      <div className="sc-head"><span className="sc-icon"><Icon name={icon} size={18} /></span><div><h3>{title}</h3><p className="mini">{text}</p></div></div>
-      <div className="row">{children}</div>
-    </div>
-  );
-
 }
 
 const INV_STATUS = { paid: ["Paid", "p-done"], owing: ["Owing", "p-print"], overdue: ["Overdue", "p-bad"] } as const;

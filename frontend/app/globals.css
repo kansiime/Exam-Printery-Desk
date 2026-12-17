@@ -865,3 +865,15 @@ table.invtable td.n, table.invtable th.n { text-align: right; white-space: nowra
 table.invtable td:first-child { white-space: nowrap; }
 .invtable .show-sm-block { display: none; }
 @media (max-width: 600px) { .invtable .show-sm-block { display: block; margin-top: 2px; } table.invtable td:first-child { white-space: normal; } }
+.replib { display: grid; gap: 22px; }
+.replib-group { display: grid; gap: 10px; }
+.replib-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.replib-head h3 { margin: 0; }
+.replib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.replib-card { display: grid; gap: 12px; align-content: space-between; margin: 0; }
+.replib-card h4 { margin: 0; font-size: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.replib-card p { margin: 4px 0 0; }
+.replib-when { font-size: .68rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+.replib-when.now { background: var(--good-soft, #E8F6EE); color: var(--good); }
+.replib-pick { margin: 0; }
+.replib-pick select { width: 100%; }
