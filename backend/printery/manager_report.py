@@ -80,15 +80,15 @@ def manager_report(user, start, end):
                       "holds": f"{s['holding_now']:,} copies, cash {s['cash_held_now']:,}",
                       "watch": "; ".join(x for x in (
                           f"Schools owe {s['owed_by_schools_now']:,}" + (f" ({s['overdue_now']:,} overdue)" if s["overdue_now"] else ""),
-                          f"{s['waiting_count']} lots not yet counted" if s["waiting_count"] else "",
-                          f"{s['problems'] - s['decided']} counts waiting for you" if s["problems"] - s["decided"] else "") if x)})
+                          f"{s['waiting_count']} lot{'s' if s['waiting_count'] != 1 else ''} not yet counted" if s["waiting_count"] else "",
+                          f"{s['problems'] - s['decided']} count{'s' if s['problems'] - s['decided'] != 1 else ''} waiting for you" if s["problems"] - s["decided"] else "") if x)})
     for u in L.staff(User.Role.STORE):
         s = store_report(u, start, end, L)["summary"]
         staff.append({"name": u.display_name, "role": "Store keeper",
                       "did": f"Counted {s['counted']:,}, issued {s['issued']:,}, took back {s['returned']:,} copies; cash in {s['cash_received']:,}",
                       "holds": f"Cash {s['cash_held_now']:,}",
-                      "watch": "; ".join(x for x in (f"{s['problems_open']} counts waiting for you" if s["problems_open"] else "",
-                                                     f"{s['returns_waiting']} returns not yet agreed" if s["returns_waiting"] else "",
+                      "watch": "; ".join(x for x in (f"{s['problems_open']} count{'s' if s['problems_open'] != 1 else ''} waiting for you" if s["problems_open"] else "",
+                                                     f"{s['returns_waiting']} return{'s' if s['returns_waiting'] != 1 else ''} not yet agreed" if s["returns_waiting"] else "",
                                                      f"{s['cash_unconfirmed']:,} handed, not confirmed" if s["cash_unconfirmed"] else "") if x)})
     for u in L.staff(User.Role.PRINTER):
         s = printer_report(u, start, end, L)["summary"]
