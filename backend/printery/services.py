@@ -111,6 +111,9 @@ class Ledger:
         collected = sum(v.paid for v in vs) + sum(p2.amount for v in vs for p2 in self._payments_by_visit[v.id])
         in_store = (r.qty - issued + returned) if r else 0
         with_sales = issued - returned - sold
+        # Given out but the sales person's count hasn't matched yet (still counting, or for the owner to decide).
+        to_count = sum(x.qty for x in self.issues if x.exam_id == exam.id and not x.accepted_at and not x.disputed)
+        disputed = sum(x.qty for x in self.issues if x.exam_id == exam.id and not x.accepted_at and x.disputed)
         if not p:
             status = "To print" if not self.print_for(exam.id, finished_only=False) else "Printing"
         elif not r:
@@ -122,7 +125,7 @@ class Ledger:
         return {
             "printed": p.qty if p else None, "counted": r.qty if r else None,
             "issued": issued, "returned": returned, "sold": sold, "in_store": in_store,
-            "with_sales": with_sales, "value": value, "collected": collected,
+            "with_sales": with_sales, "to_count": to_count, "issue_disputed": disputed, "value": value, "collected": collected,
             "debt": value - collected, "status": status,
         }
 

@@ -136,10 +136,14 @@ function CountReceived({ issues, onDone }: { issues: Issue[]; onDone: () => void
   for (const r of rows) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
   const filled = rows.filter((r) => qty[r.x.id] !== undefined && qty[r.x.id] !== "");
   const again = rows.filter((r) => r.x.count_tries > 0).length;
+  const allAgain = again === rows.length && again > 1;
   return (
     <section className="panel stockmoves"><h3>Count the copies you received</h3>
       <p className="mini" style={{ margin: 0 }}>Count each class in front of the store keeper and type what you counted. You don&apos;t see the number issued; a class becomes yours when your count matches.</p>
-      {!!again && <div className="banner bad" style={{ margin: 0 }}><b>{again} class{again > 1 ? "es" : ""} didn&apos;t match.</b> Count {again > 1 ? "them" : "it"} again together with the store keeper. If it still doesn&apos;t match, the owner decides.</div>}
+      {!!again && <div className="banner bad" style={{ margin: 0 }}>{allAgain
+        ? <><b>None of your counts matched.</b> Before counting again, check with the store keeper that you have the right bundle for each class. Then count each class together. If a class still doesn&apos;t match, the owner decides.</>
+        : <><b>{again} class{again > 1 ? "es" : ""} didn&apos;t match.</b> Count {again > 1 ? "them" : "it"} again together with the store keeper. If it still doesn&apos;t match, the owner decides.</>}
+        <div className="mini" style={{ marginTop: 4 }}>This is your last try: a second count that doesn&apos;t match goes to the owner.</div></div>}
       <form onSubmit={async (e) => {
         e.preventDefault();
         let matched = 0; const differ: string[] = []; const owner: string[] = [];
@@ -161,15 +165,16 @@ function CountReceived({ issues, onDone }: { issues: Issue[]; onDone: () => void
         toast(parts.join(" ")); setQty({}); onDone();
       }}>
         <div className="tablewrap"><table className="movetable">
-          <thead><tr><th>Class</th><th className="hide-sm">Given</th><th className="n">You counted</th></tr></thead>
+          <thead><tr><th>Class</th><th className="hide-sm">Given</th><th className="n hide-sm">Last time</th><th className="n">You counted</th></tr></thead>
           <tbody>
             {[...groups.entries()].map(([g, rs]) => [
-              <tr key={"g" + g} className="grp"><td colSpan={3}>{g}</td></tr>,
+              <tr key={"g" + g} className="grp"><td colSpan={4}>{g}</td></tr>,
               ...rs.sort((a, b) => rank(a.cls) - rank(b.cls)).map((r) => (
                 <tr key={r.x.id} className={qty[r.x.id] ? "filled" : ""}>
-                  <td><b>{r.cls}</b>{r.x.count_tries > 0 && <> <Pill cls="p-bad">Count again</Pill></>}</td>
+                  <td><b>{r.cls}</b>{r.x.count_tries > 0 && <span className="againtag">count again</span>}</td>
                   <td className="hide-sm mini">{when(r.x.created_at)} by {r.x.by}</td>
-                  <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="—" value={qty[r.x.id] ?? ""} className={r.x.count_tries > 0 ? "bad" : ""}
+                  <td className="n hide-sm muted">{r.x.count_tries > 0 && r.x.sales_count != null ? <s>{fmt(r.x.sales_count)}</s> : "—"}</td>
+                  <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="—" value={qty[r.x.id] ?? ""} className={r.x.count_tries > 0 && !qty[r.x.id] ? "bad" : ""}
                     aria-label={`Copies you counted: ${r.group} ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.x.id]: e.target.value })} /></td>
                 </tr>
               )),

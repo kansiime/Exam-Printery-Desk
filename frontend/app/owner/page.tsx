@@ -3,23 +3,21 @@ import Link from "next/link";
 import { useState } from "react";
 import { ClassSplit, type Split, splitBody } from "@/components/ClassSplit";
 import { Shell } from "@/components/Shell";
-import { CancelOrReport, DataTable, Disclosure, ErrorNote, Findings, GiveResetCode, Kpi, PageHead, Pill, T, useAction } from "@/components/ui";
+import { CancelOrReport, DataTable, Disclosure, ErrorNote, Findings, GiveResetCode, Kpi, PageHead, T, useAction } from "@/components/ui";
 import { CopyRequestsInbox } from "@/components/CopyRequests";
 import { api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { Me, needsName, useData } from "@/lib/session";
 import { MyDashboard } from "@/components/MyDashboard";
 import { CountDisputes } from "@/components/CountDisputes";
+import { ExamsTable, type ExamRow } from "@/components/ExamsTable";
 
-type ExamRow = { id: number; closed: boolean; name: string; ordered_qty: number; price: number; created_at: string; printed: number | null; counted: number | null;
-  in_store: number; with_sales: number; sold: number; collected: number; debt: number; status: string };
 type SalesRow = { id: number; name: string; issued: number; sold: number; returned: number; holding: number; cash_collected: number; handed: number; cash_held: number; debt: number };
 type Pending = { id: number; school_name: string; exam_name: string; copies: number; price: number; price_reason: string; sales_name: string; exam: number };
 type Correction = { id: number; target_type: string; target_id: number; reason: string; by: string; created_at: string };
 type Overview = { kpis: { sold: number; collected: number; debt: number; cash_not_with_owner: number }; exams: ExamRow[]; sales: SalesRow[];
   pending_prices: Pending[]; corrections: Correction[]; findings: { level: string; text: string }[] };
 
-const STATUS_CLS: Record<string, string> = { "To print": "p-print", Printing: "p-print", "At store": "p-fold", Selling: "p-ready", "Sold out": "p-done" };
 
 function greeting() {
   const h = new Date().getHours();
@@ -98,25 +96,8 @@ function OverviewScreen({ me }: { me: Me }) {
 
       <section className="block">
         <div className="sectiontitle"><h2>Exams</h2></div>
-        <p className="sub">Ordered, printed and store count should match. Red means they don&apos;t.</p>
-        <DataTable<ExamRow> rows={d?.exams ?? []} rowKey={(e) => e.id} empty="No exams yet. Open “New print order” above to post your first one."
-          columns={[
-            { label: "Exam", cell: (e) => <><b>{e.name}</b> <Pill cls={e.closed ? "p-done" : STATUS_CLS[e.status] ?? "p-done"}>{e.closed ? "Closed" : e.status}</Pill><br /><span className="mini">{when(e.created_at)} · UGX {fmt(e.price)} per copy</span></> },
-            { label: "Ordered", cell: (e) => fmt(e.ordered_qty) },
-            { label: "Printed", cell: (e) => fmt(e.printed), bad: (e) => e.printed != null && e.printed < e.ordered_qty },
-            { label: "Store count", cell: (e) => fmt(e.counted), bad: (e) => e.printed != null && e.counted != null && e.counted !== e.printed },
-            { label: "In store", cell: (e) => fmt(e.in_store) },
-            { label: "With sales", cell: (e) => fmt(e.with_sales) },
-            { label: "Sold", cell: (e) => fmt(e.sold) },
-            { label: "Collected", cell: (e) => fmt(e.collected) },
-            { label: "Debt", cell: (e) => fmt(e.debt), bad: (e) => e.debt > 0 },
-            { label: "", cell: (e) => <span className="row" style={{ justifyContent: "flex-end" }}>
-                <button type="button" className="ghost" disabled={busy} onClick={() => run(async () => {
-                  const r = await api<{ in_store: number; with_sales: number }>(`exams/${e.id}/close`, { body: e.closed ? { reopen: true } : {} });
-                  if (!e.closed && (r.in_store || r.with_sales)) throw new Error(`Closed. Note: ${fmt(r.in_store)} copies still in store and ${fmt(r.with_sales)} with sales people.`);
-                }, e.closed ? "Exam reopened" : "Exam closed and locked").then(ov.reload)}>{e.closed ? "Reopen" : "Close exam"}</button>
-                {!e.closed && <CancelOrReport type="exam" id={e.id} onDone={ov.reload} />}</span> },
-          ]} />
+        <p className="sub">Each class from order to cash. Problems are written out in red under the class. “With sales people” counts only copies the sales person has counted and accepted. Tap ⋯ to close or cancel an exam.</p>
+        <ExamsTable rows={d?.exams ?? []} onDone={ov.reload} />
       </section>
 
       <section className="block">

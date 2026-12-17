@@ -837,3 +837,12 @@ table.movetable .show-sm { display: none; }
 .waitlink:hover { border-color: var(--accent); }
 .pagelead { margin: 0 0 14px; color: var(--muted); }
 .pagelead a { font-weight: 600; }
+
+/* Owner exam table: problem rows and the notes under them */
+.examstable { min-width: 0; max-width: 100%; }
+.examstable .seg { margin-bottom: 10px; }
+table.movetable tr.problem td { background: var(--bad-soft); }
+table.movetable tr.noterow td { padding-top: 4px; padding-bottom: 10px; border-top: 0; }
+table.movetable tr.problem + tr.noterow td { background: var(--bad-soft); }
+table.movetable button.more { min-height: 32px; padding: 2px 10px; font-size: 1.1rem; line-height: 1; }
+.againtag { margin-left: 8px; font-size: .78rem; font-weight: 700; color: var(--bad); text-transform: uppercase; letter-spacing: .03em; }
