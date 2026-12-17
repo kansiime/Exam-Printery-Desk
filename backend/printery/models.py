@@ -300,6 +300,10 @@ class Return(Cancellable):
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolved_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     resolution = models.CharField(max_length=300, blank=True)
+    # A sales person can start a return: they tap "Handed over" with their own count, and the store keeper then counts
+    # blind (counted_at empty until they do). When the store keeper records the return, both happen at once.
+    handed_at = models.DateTimeField(null=True, blank=True)
+    counted_at = models.DateTimeField(null=True, blank=True)
     history = HistoricalRecords()
 
 

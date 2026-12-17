@@ -367,8 +367,8 @@ class ReturnSerializer(serializers.ModelSerializer):
     class Meta:
         model = Return
         fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "created_at", "classes",
-                  "sales_count", "count_tries", "accepted_at", "disputed", "resolution", "by"]
-        read_only_fields = ["sales_count", "count_tries", "accepted_at", "disputed", "resolution"]
+                  "sales_count", "count_tries", "accepted_at", "disputed", "resolution", "by", "handed_at", "counted_at"]
+        read_only_fields = ["sales_count", "count_tries", "accepted_at", "disputed", "resolution", "handed_at", "counted_at"]
 
     by = serializers.CharField(source="created_by.display_name", read_only=True, default="")
 
@@ -379,7 +379,10 @@ class ReturnSerializer(serializers.ModelSerializer):
         role = None if user is None or user.is_superuser else user.role
         if role == User.Role.STORE:
             data.pop("sales_count", None)  # blind: neither side sees the other's count until they agree
-        if role == User.Role.SALES and not r.accepted_at:
+            if not r.counted_at and not r.accepted_at:
+                for k in ("qty", "classes", "serials"):  # handed back by the sales person: the store counts blind
+                    data.pop(k, None)
+        if role == User.Role.SALES and not r.accepted_at and r.counted_at:
             for k in ("qty", "classes", "serials"):
                 data.pop(k, None)
         return data

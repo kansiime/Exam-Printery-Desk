@@ -16,8 +16,9 @@ import { SchoolPicker } from "@/components/SchoolPicker";
 
 type Holding = { exam: number; name: string; level: string; qty: number; price: number; numbered: boolean };
 type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; by_role: string; handed_at: string | null; sales_count: number | null; count_tries: number; disputed: boolean };
-type Field = { holding: number; sold: number; cash_held: number; debt: number; momo: number; holding_by_exam: Holding[]; pending_issues: Issue[]; pending_returns: PendingReturn[] };
+type Field = { holding: number; sold: number; cash_held: number; debt: number; momo: number; holding_by_exam: Holding[]; pending_issues: Issue[]; pending_returns: PendingReturn[]; handed_back: HandedBack[] };
 type PendingReturn = { id: number; exam_name: string; by: string; created_at: string; count_tries: number };
+type HandedBack = { id: number; exam_name: string; sales_count: number; created_at: string; count_tries: number };
 type School = { id: number; name: string; district: string };
 type Visit = { id: number; school_name: string; exam_name: string; copies: number; paid: number; debt: number; price_status: string; date: string; confirmation: string };
 
@@ -55,8 +56,17 @@ function FieldScreen() {
       <ErrorNote error={sum.error} />
       <MyDashboard />
 
-      {!!s?.pending_returns?.length && (
+      {!!(s?.pending_returns?.length || s?.handed_back?.length) && (
         <section className="block"><h3>Copies you handed back</h3>
+          {s.handed_back?.map((x) => (
+            <div className="ticket" key={"h" + x.id}>
+              <div className="head"><div className="t"><div className="no">HANDED OVER {when(x.created_at).toUpperCase()}</div><h3>{x.exam_name}</h3></div>
+                <div style={{ textAlign: "right" }}><div className="big" style={{ fontSize: "1.3rem" }}>{fmt(x.sales_count)}</div><div className="mini">your count</div></div></div>
+              {x.count_tries > 0
+                ? <div className="banner bad" style={{ margin: 0 }}><b>The store keeper&apos;s count didn&apos;t match yours.</b> Count the copies again together. If it still doesn&apos;t match, the owner will decide.</div>
+                : <span className="mini"><Pill cls="p-fold">Waiting for the store keeper</Pill> They count the copies without seeing your number. The return is done when the counts match.</span>}
+            </div>
+          ))}
           {s.pending_returns.map((x) => <ReturnTicket key={x.id} x={x} onDone={reload} />)}
         </section>
       )}
@@ -85,6 +95,8 @@ function FieldScreen() {
       {s && !s.holding_by_exam.length ? <EmptyCard icon="box">You hold no copies right now. Ask the store keeper to issue some, then accept them here to start recording school visits.</EmptyCard> :
       <VisitForm holding={s?.holding_by_exam ?? []} schools={schools.data ?? []} recent={(visits.data ?? []).map((v) => v.school_name)} onSaved={(how, id) => { toast(how === "sent" ? "Visit saved" : "No network. Visit saved on your phone and will send later. Send the receipt once it has gone."); if (id) setReceiptFor(id); reload(); refreshOutbox(); }} />}
       {receiptFor && <ReceiptDialog kind="sale" id={receiptFor} onClose={() => setReceiptFor(null)} />}
+
+      {!!s?.holding_by_exam.length && <HandBack holding={s.holding_by_exam} onDone={reload} />}
 
       <RequestMoreCopies who="sales" />
 
@@ -214,6 +226,27 @@ function where(): Promise<{ lat: string; lng: string } | null> {
 }
 
 /** The sales person's own count of copies they handed back to the store (blind: they don't see the store's number). */
+function HandBack({ holding, onDone }: { holding: Holding[]; onDone: () => void }) {
+  const { busy, run } = useAction();
+  const [examId, setExamId] = useState<number | null>(null);
+  const exam = holding.find((h) => h.exam === examId) ?? holding[0];
+  return (
+    <section className="panel"><h3>Hand back copies</h3>
+      <p className="mini" style={{ margin: 0 }}>Bringing unsold copies back to the store? Count them, give them to the store keeper, then tap “Handed over”. The store keeper counts them too, without seeing your number.</p>
+      <form className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }} onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget, f = new FormData(form);
+        const ok = await run(() => api("returns/hand-back", { body: { exam: Number(f.get("exam")), counted: Number(f.get("counted")) } }), "Handed over. The store keeper now counts them.");
+        if (ok) { form.reset(); onDone(); }
+      }}>
+        <label style={{ flex: "2 1 220px" }}>Exam<select name="exam" required value={exam?.exam ?? ""} onChange={(e) => setExamId(Number(e.target.value))}>{holding.map((h) => <option key={h.exam} value={h.exam}>{h.name} (you hold {fmt(h.qty)})</option>)}</select></label>
+        <label style={{ flex: "1 1 140px" }}>Copies you counted<input name="counted" type="number" min={1} max={exam?.qty} inputMode="numeric" required /></label>
+        <button disabled={busy}><T>Handed over</T></button>
+      </form>
+    </section>
+  );
+}
+
 function IssueTicket({ x, onDone }: { x: Issue; onDone: () => void }) {
   const { busy, run } = useAction();
   const toast = useToast();

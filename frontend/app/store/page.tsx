@@ -16,7 +16,7 @@ type StoreExam = { id: number; name: string; level: string; numbered: boolean; c
   final_count?: boolean; to_count: boolean; printed_at: string | null; disputed?: boolean; count_again?: boolean };
 type Closing = { id: number; title: string; exams: { exam: number; label: string; state: "to_count" | "count_again" | "done"; counted_by: string }[] }[];
 type Summary = { printing: { exam: string; started_at: string; printer: string }[]; exams: StoreExam[]; sales: { id: number; name: string; cash_held: number; holding: Record<string, number> }[] };
-type Move = { id: number; exam_name: string; sales_name: string; qty: number; serials: string; created_at: string; by?: string; by_role?: string; handed_at?: string | null; handed_by_name?: string; accepted_at?: string | null; sales_count?: number | null; disputed?: boolean; count_tries?: number };
+type Move = { id: number; exam_name: string; sales_name: string; qty: number; serials: string; created_at: string; by?: string; by_role?: string; handed_at?: string | null; handed_by_name?: string; counted_at?: string | null; exam?: number; accepted_at?: string | null; sales_count?: number | null; disputed?: boolean; count_tries?: number };
 type Receipt = { id: number; exam_name: string; qty: number; serial_from: number | null; serial_to: number | null; created_at: string };
 
 export default function StorePage() {
@@ -32,10 +32,11 @@ function Store({ me }: { me: Me }) {
   const reload = () => { sum.reload(); issues.reload(); returns.reload(); receipts.reload(); closing.reload(); };
   const exams = sum.data?.exams ?? [];
   const sales = sum.data?.sales ?? [];
+  const toCountBack = (returns.data ?? []).filter((x) => !x.counted_at && !x.accepted_at && !x.disputed);
   const toHand = (issues.data ?? []).filter((x) => x.by_role && x.by_role !== "store" && !x.accepted_at && !x.disputed);
   const moves = [
     ...(issues.data ?? []).map((x) => ({ key: "i" + x.id, at: x.created_at, text: <>{x.by_role && x.by_role !== "store" ? <>{x.by} gave</> : "Issued"} <b>{fmt(x.qty)}</b> of {x.exam_name} to {x.sales_name} {issuePill(x)}</>, act: <CancelOrReport type="issue" id={x.id} onDone={reload} /> })),
-    ...(returns.data ?? []).map((x) => ({ key: "r" + x.id, at: x.created_at, text: <>Received <b>{fmt(x.qty)}</b> of {x.exam_name} back from {x.sales_name}{x.disputed ? <> <Pill cls="p-bad">Waiting for owner</Pill></> : !x.accepted_at ? <> <Pill cls="p-fold">{(x.count_tries ?? 0) > 0 ? "Counts differ: count again together" : `Waiting for ${x.sales_name}'s count`}</Pill></> : null}</>, act: <CancelOrReport type="return" id={x.id} onDone={reload} /> })),
+    ...(returns.data ?? []).map((x) => ({ key: "r" + x.id, at: x.created_at, text: !x.counted_at && !x.accepted_at && !x.disputed ? <>{x.sales_name} handed back copies of {x.exam_name} <Pill cls="p-fold">To count</Pill></> : <>Received <b>{fmt(x.qty)}</b> of {x.exam_name} back from {x.sales_name}{x.disputed ? <> <Pill cls="p-bad">Waiting for owner</Pill></> : !x.accepted_at ? <> <Pill cls="p-fold">{(x.count_tries ?? 0) > 0 ? "Counts differ: count again together" : `Waiting for ${x.sales_name}'s count`}</Pill></> : null}</>, act: <CancelOrReport type="return" id={x.id} onDone={reload} /> })),
     ...(receipts.data ?? []).map((x) => ({ key: "c" + x.id, at: x.created_at, text: <>Counted <b>{fmt(x.qty)}</b> of {x.exam_name}{x.serial_from != null ? ` (serials ${x.serial_from}–${x.serial_to})` : ""}</>, act: <CancelOrReport type="receipt" id={x.id} onDone={reload} /> })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 15);
 
@@ -54,6 +55,13 @@ function Store({ me }: { me: Me }) {
           </div>
         )}
       </section>
+      {!!toCountBack.length && (
+        <section className="block">
+          <div className="sectiontitle"><h2>Copies handed back to count</h2><span className="tabcount">{toCountBack.length}</span></div>
+          <p className="mini" style={{ margin: 0 }}>A sales person handed these copies back and entered their own count. Count them yourself; you won&apos;t see their number. The return is done when the counts match.</p>
+          {toCountBack.map((x) => <CountBack key={x.id} x={x} exam={exams.find((e) => e.id === x.exam)} onDone={reload} />)}
+        </section>
+      )}
       {!!toHand.length && (
         <section className="block">
           <div className="sectiontitle"><h2>Copies to hand over</h2><span className="tabcount">{toHand.length}</span></div>
@@ -172,6 +180,42 @@ function CountTicket({ exam, onDone }: { exam: StoreExam; onDone: () => void }) 
         {!exam.level && <div className="span2"><ClassSplit value={split} onChange={setSplit} totalName="qty" /></div>}
         <label>&nbsp;<button disabled={busy}><T>Confirm count</T></button></label>
       </form>
+    </div>
+  );
+}
+
+function CountBack({ x, exam, onDone }: { x: Move; exam?: StoreExam; onDone: () => void }) {
+  const { busy, run } = useAction();
+  const toast = useToast();
+  const [again, setAgain] = useState((x.count_tries ?? 0) > 0);
+  const [split, setSplit] = useState<Split>({});
+  return (
+    <div className="ticket">
+      <div className="head"><div className="t"><div className="no">HANDED BACK {when(x.created_at).toUpperCase()} BY {x.sales_name.toUpperCase()}</div><h3>{x.exam_name}</h3></div>
+        {again ? <Pill cls="p-bad">Count again</Pill> : <Pill cls="p-fold">Count them</Pill>}</div>
+      {again && <div className="banner bad" style={{ margin: 0 }}><b>Your count didn&apos;t match {x.sales_name}&apos;s.</b> Nothing was saved. Count the copies again together, then enter the new count. If it still doesn&apos;t match, the owner will decide.</div>}
+      <form className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }} onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget, f = new FormData(form);
+        let res: { matched?: boolean; disputed?: boolean } | null = null;
+        const ok = await run(async () => {
+          try { res = await api(`returns/${x.id}/count`, { body: { qty: Number(f.get("qty")), serials: f.get("serials") || "", classes: exam && !exam.level ? splitBody(split) : undefined } }); }
+          catch (err) {
+            if (err instanceof ApiError && err.status === 400 && (err.fields.qty || "").startsWith("Your count doesn")) { setAgain(true); form.reset(); res = { matched: false }; return; }
+            throw err;
+          }
+        });
+        if (!ok) return;
+        const r = res as { matched?: boolean; disputed?: boolean } | null;
+        if (r?.disputed) { toast("Still doesn't match. Sent to the owner to decide."); onDone(); }
+        else if (r?.matched === false) toast(`Count doesn't match. Count again together with ${x.sales_name}.`);
+        else { toast("Counts match. The copies are back in the store."); onDone(); }
+      }}>
+        <label style={{ flex: "1 1 140px" }}>Copies you counted<input name="qty" type="number" min={0} inputMode="numeric" required /></label>
+        {exam?.numbered && <label style={{ flex: "1 1 160px" }}>Serial numbers<input name="serials" required placeholder="e.g. 031-040" /></label>}
+        <button disabled={busy}><T>Save my count</T></button>
+      </form>
+      {exam && !exam.level && <ClassSplit value={split} onChange={setSplit} totalName="qty" />}
     </div>
   );
 }

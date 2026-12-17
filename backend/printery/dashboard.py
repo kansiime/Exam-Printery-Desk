@@ -144,7 +144,8 @@ def _store(L, user, today):
         {"text": "printed exams to fold and count", "count": to_count, "href": "/store"},
         {"text": "copies given by the owner or manager, to hand over", "count": to_hand, "href": "/store"},
         {"text": "issues not yet accepted by sales people", "count": not_accepted, "href": "/store"},
-        {"text": "returns waiting for the sales person's count", "count": sum(1 for x in L.pending_returns if not x.disputed), "href": "/store"},
+        {"text": "copies handed back by sales people, to count", "count": sum(1 for x in L.pending_returns if not x.counted_at and not x.disputed), "href": "/store"},
+        {"text": "returns waiting for the sales person's count", "count": sum(1 for x in L.pending_returns if x.counted_at and not x.disputed), "href": "/store"},
         {"text": "UGX with you, to hand to the manager", "count": cash["held"], "href": "/cash", "money": True},
     ] if t["count"]]
     active = {_day(x.created_at) for x in L.issues if x.created_by_id == user.id} | {
@@ -193,7 +194,7 @@ def _sales(L, user, today):
         highlight = (highlight + " " if highlight else "") + f"Best school this week: {top} ({n:,} copies)."
     todo = [t for t in [
         {"text": "issues to count and accept", "count": pending, "href": "/field"},
-        {"text": "returns to confirm (how many you handed back)", "count": len(st["pending_returns"]), "href": "/field"},
+        {"text": "returns to confirm (how many you handed back)", "count": sum(1 for x in L.pending_returns if x.id in st["pending_returns"] and x.counted_at), "href": "/field"},
         {"text": "UGX cash to hand in to the store", "count": st["cash_held"], "href": "/field", "money": True},
         {"text": "school debts past their due date", "count": overdue, "href": "/debts"},
     ] if t["count"]]
