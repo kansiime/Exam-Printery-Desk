@@ -18,7 +18,9 @@ function Issue({ me }: { me: Me }) {
   return (
     <>
       <ErrorNote error={sum.error} />
-      <p className="pagelead">Copies going <b>out</b> of the store to sales people. Copies coming back are on the <Link href="/store/returns">Returns</Link> page.</p>
+      <p className="pagelead">{boss
+        ? <>Give copies from the store to sales people. The store keeper hands them over; the sales person counts them at the store.</>
+        : <>Copies going <b>out</b> of the store to sales people. Copies coming back are on the <Link href="/store/returns">Returns</Link> page.</>}</p>
       {!!toHand.length && (
         <section className="block">
           <div className="sectiontitle"><h2>Copies to hand over</h2><span className="tabcount">{toHand.length}</span></div>
@@ -40,7 +42,7 @@ function Issue({ me }: { me: Me }) {
         <h3>{boss ? "Give copies to a sales person" : "Issue copies to a sales person"}</h3>
         <StockMoves only="issue" boss={boss} exams={exams} sales={sales} onDone={reload} />
       </section>
-      <WaitingElsewhere items={[{ count: toCountBack.length, text: "of copies handed back, waiting to be counted", href: "/store/returns", go: "Returns" }]} />
+      {!boss && <WaitingElsewhere items={[{ count: toCountBack.length, text: "of copies handed back, waiting to be counted", href: "/store/returns", go: "Returns" }]} />}
     </>
   );
 }

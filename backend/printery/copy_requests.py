@@ -165,7 +165,7 @@ class CopyRequestViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewset
             r.save()
             told = f"{request.user.display_name} approved {qty:,} copies" + (f" (you asked for {r.qty:,})" if qty != r.qty else "")
             tell([r.created_by], f"Your request for more {class_name(exam)} was approved", f"{told}. They have gone to printing."
-                 + (f" {note}" if note else ""), "/field" if r.created_by.role == User.Role.SALES else "/store")
+                 + (f" {note}" if note else ""), "/field/copies" if r.created_by.role == User.Role.SALES else "/store")
         return Response(self.row(r, Ledger()))
 
     @action(detail=True, methods=["post"])
@@ -182,7 +182,7 @@ class CopyRequestViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewset
             r.status, r.decided_by, r.decided_at, r.decision_note = CopyRequest.Status.DECLINED, request.user, timezone.now(), note[:300]
             r.save()
             tell([r.created_by], f"Your request for more {class_name(r.exam)} was turned down", f"{request.user.display_name}: {note}",
-                 "/field" if r.created_by.role == User.Role.SALES else "/store")
+                 "/field/copies" if r.created_by.role == User.Role.SALES else "/store")
         return Response(self.row(r, Ledger()))
 
     @action(detail=True, methods=["post"])

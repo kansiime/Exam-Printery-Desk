@@ -76,7 +76,7 @@ def term_check(series, L=None):
             if x.exam_id == e.id and not x.accepted_at:
                 block(f"{name}: {L.name(x.sales_id)} hasn't counted copies the store gave them", L.name(x.sales_id),
                       "Count the copies and enter the number, or the store cancels the issue." +
-                      (" Their last count didn't match." if x.disputed else ""), "/field")
+                      (" Their last count didn't match." if x.disputed else ""), "/field/copies")
         for uid in sorted({x.sales_id for x in L.issues if x.exam_id == e.id}, key=L.name):
             holding = L.sales_stats(uid)["per_exam"].get(e.id, 0)
             if holding > 0:

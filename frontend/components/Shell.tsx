@@ -29,10 +29,12 @@ const MANAGER: Tab[] = [
     { href: "/owner/fraud", label: "Fraud checks", short: "Checks", icon: "shield" },
     { href: "/owner/smart", label: "Smart checks", short: "Smart", icon: "spark" },
     { href: "/store", label: "Store", short: "Store", icon: "box" },
+    { href: "/store/issue", label: "Give copies", short: "Give", icon: "route" },
     { href: "/debts", label: "Debts", short: "Debts", icon: "receipt" },
     { href: "/cash", label: "Cash", short: "Cash", icon: "coins" },
     { href: "/owner/schools", label: "Schools", short: "Schools", icon: "school" },
     { href: "/owner/reports", label: "Reports", short: "Reports", icon: "chart" },
+    { href: "/owner/period", label: "Issued and sold", short: "Period", icon: "chart" },
     WEEKLY,
     { href: "/owner/team", label: "Team", short: "Team", icon: "users" },
     { href: "/owner/history", label: "Change history", short: "History", icon: "clock" },
@@ -44,7 +46,7 @@ const TABS: Record<Me["role"], Tab[]> = {
   // The super admin also creates branches and compares them.
   owner: [MANAGER[0], { href: "/owner/branches", label: "Branches", short: "Branches", icon: "grid" }, ...MANAGER.slice(1)],
   manager: MANAGER,
-  printer: [{ href: "/print", label: "Printing", short: "Printing", icon: "printer" }, WEEKLY, ACTIVITY],
+  printer: [{ href: "/print", label: "Printing", short: "Printing", icon: "printer" }, { href: "/print/report", label: "My report", short: "Report", icon: "chart" }, WEEKLY, ACTIVITY],
   store: [
     { href: "/store", label: "Store", short: "Store", icon: "box" },
     { href: "/store/issue", label: "Issue copies", short: "Issue", icon: "route" },
@@ -55,8 +57,10 @@ const TABS: Record<Me["role"], Tab[]> = {
     ACTIVITY,
   ],
   sales: [
-    { href: "/field", label: "My field work", short: "Field", icon: "route" },
+    { href: "/field", label: "Sell", short: "Sell", icon: "route" },
+    { href: "/field/copies", label: "My copies", short: "Copies", icon: "box" },
     { href: "/debts", label: "Debts", short: "Debts", icon: "receipt" },
+    { href: "/field/report", label: "My report", short: "Report", icon: "chart" },
     WEEKLY,
     ACTIVITY,
   ],

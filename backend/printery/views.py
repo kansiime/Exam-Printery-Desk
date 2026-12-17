@@ -374,13 +374,13 @@ class IssueViewSet(CreateListViewSet):
         if store:
             # No number: the sales person counts the copies themselves (blind count).
             N.tell([x.sales], f"{by} gave you copies of {x.exam.name}",
-                   "Count them yourself and enter how many you received.", "/field", Notification.Level.ACTION)
+                   "Count them yourself and enter how many you received.", "/field/copies", Notification.Level.ACTION)
         else:
             # The owner or a manager distributed them: the copies are in the store, so the sales person collects
             # them there and counts them in front of the store keeper.
             N.tell([x.sales], f"{by} gave you copies of {x.exam.name}",
                    "Collect them from the store. Once the store keeper hands them over, count them there yourself and "
-                   "enter how many you received.", "/field", Notification.Level.ACTION)
+                   "enter how many you received.", "/field/copies", Notification.Level.ACTION)
             N.tell_roles([STORE], f"Hand over {x.exam.name} to {x.sales.display_name}",
                          f"{by} gave {x.sales.display_name} {x.qty:,} copies. When they come, hand them over and tap "
                          "\"Handed over\"; they then count them in front of you.", "/store/issue", Notification.Level.ACTION)
@@ -425,7 +425,7 @@ class IssueViewSet(CreateListViewSet):
             issue.handed_at, issue.handed_by = timezone.now(), request.user
             issue.save(update_fields=["handed_at", "handed_by"])
             N.tell([issue.sales], f"{request.user.display_name} handed you copies of {issue.exam.name}",
-                   "Count them now and enter how many you received.", "/field", Notification.Level.ACTION)
+                   "Count them now and enter how many you received.", "/field/copies", Notification.Level.ACTION)
             if issue.created_by and issue.created_by != request.user:
                 N.tell([issue.created_by], f"{issue.exam.name} handed over to {issue.sales.display_name}",
                        f"{request.user.display_name} handed over the copies. {issue.sales.display_name} is counting them.", "/store/issue")
@@ -524,7 +524,7 @@ class ReturnViewSet(CreateListViewSet):
         x = serializer.save(created_by=self.request.user, handed_at=now, counted_at=now, counted_by=self.request.user)
         # No number: the sales person counts what they handed back themselves.
         N.tell([x.sales], f"{self.request.user.display_name} took back copies of {x.exam.name} from you",
-               "Enter how many copies you handed back. Count them yourself.", "/field", Notification.Level.ACTION)
+               "Enter how many copies you handed back. Count them yourself.", "/field/copies", Notification.Level.ACTION)
         N.check_findings()
 
     @action(detail=False, methods=["post"])
@@ -611,12 +611,12 @@ class ReturnViewSet(CreateListViewSet):
         if qty == x.sales_count:
             x.qty, x.classes, x.serials, x.counted_at, x.accepted_at = qty, classes, serials, timezone.now(), timezone.now()
             x.save()
-            N.tell([x.sales], f"{name} confirmed the return of {exam}", f"Counts match: {qty:,} copies are back in the store.", "/field")
+            N.tell([x.sales], f"{name} confirmed the return of {exam}", f"Counts match: {qty:,} copies are back in the store.", "/field/copies")
             return Response(S.ReturnSerializer(x, context={"request": request}).data)
         if x.count_tries < self.TRIES:
             x.save(update_fields=["count_tries", "counted_by"])
             N.tell([x.sales] + N.people(OWNER), f"Return counts don't match: {exam}",
-                   f"{sales} handed back {x.sales_count:,}; the store counted {qty:,}. Count the copies again together.", "/field",
+                   f"{sales} handed back {x.sales_count:,}; the store counted {qty:,}. Count the copies again together.", "/field/copies",
                    Notification.Level.ACTION)
             return Response({"qty": "Your count doesn't match the sales person's. Nothing was saved. Count the copies again "
                                     "together with them, then enter the new count.", "matched": False}, status=400)

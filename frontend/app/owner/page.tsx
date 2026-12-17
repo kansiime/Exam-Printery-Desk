@@ -10,8 +10,6 @@ import { fmt, when } from "@/lib/format";
 import { Me, needsName, useData } from "@/lib/session";
 import { MyDashboard } from "@/components/MyDashboard";
 import { CountDisputes } from "@/components/CountDisputes";
-import { PeriodSummary } from "@/components/PeriodSummary";
-import { DistributeCopies } from "@/components/StockMoves";
 
 type ExamRow = { id: number; closed: boolean; name: string; ordered_qty: number; price: number; created_at: string; printed: number | null; counted: number | null;
   in_store: number; with_sales: number; sold: number; collected: number; debt: number; status: string };
@@ -53,9 +51,6 @@ function OverviewScreen({ me }: { me: Me }) {
         <NewOrder onDone={ov.reload} />
       </Disclosure>
 
-      <Disclosure title="Give copies to sales people" sub="They collect them from the store and count them there" icon="box">
-        <DistributeCopies onDone={ov.reload} />
-      </Disclosure>
 
       <CountDisputes onDone={ov.reload} />
       <CopyRequestsInbox />
@@ -100,7 +95,6 @@ function OverviewScreen({ me }: { me: Me }) {
         </section>
       )}
 
-      <PeriodSummary title="Issued and sold in a period" />
 
       <section className="block">
         <div className="sectiontitle"><h2>Exams</h2></div>

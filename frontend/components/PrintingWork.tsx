@@ -4,7 +4,6 @@ import { CancelOrReport, Disclosure, EmptyCard, ErrorNote, Feed, PhotoInput, T, 
 import { api, toForm } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { Me, isBoss, useData } from "@/lib/session";
-import { PrinterReportDownload } from "@/components/SalesReport";
 import { ClassSplit, type Split, splitForm } from "@/components/ClassSplit";
 
 type Exam = { id: number; name: string; level: string; classes: Split; ordered_qty: number; pages: number; sides: number; numbered: boolean; note: string; created_at: string; closed_at: string | null };
@@ -42,10 +41,6 @@ export function PrintingWork({ me, onNew, onCount }: { me: Me; onNew?: () => voi
       {todo.length ? groups.map(([title, list]) => <JobGroup key={title} title={title} exams={list} runs={runs.data ?? []} me={me} need={need} onDone={reload} />)
         : <EmptyCard icon="printer">Nothing to print right now. {onNew ? <>Place an order and each class appears here to print. <button type="button" className="ghost" onClick={onNew}>New order</button></> : "New orders appear here."}</EmptyCard>}
       <OtherPrinting onDone={reload} />
-      {me.role === "printer" && <section className="panel"><h3>My printing report</h3>
-        <p className="mini" style={{ margin: 0 }}>A PDF of every job you printed: copier meter before and after, copies, extra pages, spoilt sheets, other copier work, paper used and any gaps in the meter.</p>
-        <PrinterReportDownload />
-      </section>}
       <section className="panel"><h3>Recently printed</h3><Feed items={recent} empty="Nothing printed yet." /></section>
     </>
   );

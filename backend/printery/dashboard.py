@@ -193,8 +193,8 @@ def _sales(L, user, today):
         top, n = max(schools.items(), key=lambda kv: kv[1])
         highlight = (highlight + " " if highlight else "") + f"Best school this week: {top} ({n:,} copies)."
     todo = [t for t in [
-        {"text": "issues to count and accept", "count": pending, "href": "/field"},
-        {"text": "returns to confirm (how many you handed back)", "count": sum(1 for x in L.pending_returns if x.id in st["pending_returns"] and x.counted_at), "href": "/field"},
+        {"text": "issues to count and accept", "count": pending, "href": "/field/copies"},
+        {"text": "returns to confirm (how many you handed back)", "count": sum(1 for x in L.pending_returns if x.id in st["pending_returns"] and x.counted_at), "href": "/field/copies"},
         {"text": "UGX cash to hand in to the store", "count": st["cash_held"], "href": "/field", "money": True},
         {"text": "school debts past their due date", "count": overdue, "href": "/debts"},
     ] if t["count"]]

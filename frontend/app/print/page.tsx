@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { Shell } from "@/components/Shell";
 import { MyDashboard } from "@/components/MyDashboard";
 import { PrintingWork } from "@/components/PrintingWork";
-import { PeriodSummary } from "@/components/PeriodSummary";
 import type { Me } from "@/lib/session";
 
 export default function PrintPage() {
@@ -21,7 +20,6 @@ function Print({ me }: { me: Me }) {
     <>
       <MyDashboard />
       <PrintingWork me={me} />
-      <PeriodSummary title="What I printed in a period" />
     </>
   );
 }

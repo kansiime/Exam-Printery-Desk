@@ -44,7 +44,7 @@ def admins():
 
 
 # Screens a super admin can't open; their copy of the alert points to the nearest one they can.
-ADMIN_LINK = {"/field": "/owner"}
+ADMIN_LINK = {"/field": "/owner", "/field/copies": "/owner", "/field/report": "/owner"}
 
 
 def admin_link(link):
@@ -84,7 +84,19 @@ def tell(recipients, title, body="", link="", level=Notification.Level.INFO, pho
     transaction.on_commit(write)
 
 
+def link_for(user, link):
+    """Point a store or sales link at the page this person can open (the same alert can go to both)."""
+    path = (link or "").split("?")[0]
+    role = getattr(user, "role", "")
+    if role == "sales" and path.startswith("/store"):
+        return "/field/copies"
+    if role == "store" and path.startswith("/field"):
+        return "/store"
+    return link
+
+
 def _send(user, title, body, link, level, photos, key):
+    link = link_for(user, link)
     try:
         with transaction.atomic():
             Notification.objects.create(recipient=user, level=level, title=title[:200], body=body, link=link,
