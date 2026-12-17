@@ -8,6 +8,7 @@ import { CopyRequestsInbox } from "@/components/CopyRequests";
 import { api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { Me, needsName, useData } from "@/lib/session";
+import { MyDashboard } from "@/components/MyDashboard";
 
 type ExamRow = { id: number; closed: boolean; name: string; ordered_qty: number; price: number; created_at: string; printed: number | null; counted: number | null;
   in_store: number; with_sales: number; sold: number; collected: number; debt: number; status: string };
@@ -42,15 +43,8 @@ function OverviewScreen({ me }: { me: Me }) {
       {needsName(me) && (
         <div className="banner info row"><span className="grow">Add your name so it shows here and on everything you record.</span><Link href="/account">Add my name</Link></div>
       )}
-      <PageHead title={needsName(me) ? greeting() : `${greeting()}, ${me.first_name}`}
-        sub={!d ? "Loading your figures…" : serious ? `${serious} serious warning${serious > 1 ? "s need" : " needs"} your attention.` : "Everything adds up. No serious warnings."} />
+      <MyDashboard extra={!d ? null : serious ? <b className="warnline">{serious} serious warning{serious > 1 ? "s need" : " needs"} your attention.</b> : "Everything adds up. No serious warnings."} />
 
-      <div className="kpis">
-        <Kpi label="Copies sold" value={fmt(d?.kpis.sold)} />
-        <Kpi label="Money collected" value={<>{fmt(d?.kpis.collected)}<span className="u">UGX</span></>} />
-        <Kpi label="Schools owe" value={<>{fmt(d?.kpis.debt)}<span className="u">UGX</span></>} bad={(d?.kpis.debt ?? 0) > 0} />
-        <Kpi label="Cash not with you" value={<>{fmt(d?.kpis.cash_not_with_owner)}<span className="u">UGX</span></>} bad={(d?.kpis.cash_not_with_owner ?? 0) > 0} />
-      </div>
 
       <Disclosure title="New print order" sub="When a school says its exams are done" icon="plus" primary>
         <NewOrder onDone={ov.reload} />

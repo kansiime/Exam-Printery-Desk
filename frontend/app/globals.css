@@ -745,3 +745,48 @@ button.jobbtn { min-height: 40px; padding: 8px 16px; font-size: .92rem; white-sp
   .jobacts { flex-direction: column-reverse; align-items: flex-end; gap: 2px; }
   .jobacts button.linkish { font-size: .82rem; }
 }
+
+/* my dashboard: each person's own week at the top of their home screen */
+.mydash { display: grid; gap: 14px; }
+.mydash-hero { display: flex; gap: 16px; align-items: center; padding: 20px 22px; border-radius: var(--radius); background: linear-gradient(135deg, var(--accent-soft), var(--surface) 70%); border: 1px solid var(--line); }
+.mydash-hero h1 { margin: 2px 0 4px; font-family: var(--f-display); font-size: 1.6rem; line-height: 1.15; }
+.mydash-hero p { margin: 0; color: var(--muted); }
+.mydash-date { font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; color: var(--accent); }
+.mydash-high { margin-top: 8px !important; color: var(--ink) !important; display: flex; gap: 6px; align-items: flex-start; font-weight: 500; }
+.mydash-high svg { color: var(--accent); flex: 0 0 auto; margin-top: 3px; }
+.warnline { color: var(--bad); }
+.streak { flex: 0 0 auto; display: grid; justify-items: center; text-align: center; width: 104px; padding: 10px 8px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); }
+.streak b { font-family: var(--f-display); font-size: 1.9rem; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.streak span { font-size: .7rem; color: var(--muted); line-height: 1.25; margin-top: 4px; }
+.streak.zero b { color: var(--faint); }
+a.kpi-link { color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
+a.kpi-link:hover { border-color: var(--accent); transform: translateY(-1px); }
+.mydash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; }
+.mydash-grid .panel { margin: 0; display: grid; gap: 10px; align-content: start; }
+.mydash-chart .up { color: var(--good); font-weight: 600; }
+.mydash-chart .down { color: var(--bad); font-weight: 600; }
+.bars { margin: 0; }
+.bars svg { width: 100%; height: auto; display: block; overflow: visible; }
+.bars .axis { stroke: var(--line); stroke-width: 1; }
+.bars .bar { fill: var(--accent); opacity: .35; transition: opacity .15s; }
+.bars .bar.on { opacity: .6; }
+.bars .bar.today { opacity: 1; }
+.bars .bar.empty { fill: var(--line); opacity: 1; }
+.bars .lbl { font-size: 11px; fill: var(--muted); }
+.bars .lbl.on { fill: var(--ink); font-weight: 600; }
+.bars .val { font-size: 12px; font-weight: 700; fill: var(--ink); }
+.mydash-todo ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.mydash-todo li + li { border-top: 1px solid var(--line); }
+.mydash-todo a { display: flex; align-items: center; gap: 12px; padding: 10px 2px; color: var(--ink); text-decoration: none; }
+.mydash-todo a:hover { color: var(--accent); }
+.mydash-todo a > svg { transform: rotate(-90deg); color: var(--faint); }
+.mydash-todo .n { min-width: 38px; height: 30px; padding: 0 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.mydash-todo .n.money { background: var(--warn-soft); color: var(--warn); }
+.caughtup { display: flex; gap: 10px; align-items: center; padding: 14px; border-radius: var(--radius-sm); background: var(--good-soft); color: var(--good); font-weight: 500; }
+@media (max-width: 860px) { .mydash-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .mydash-hero { padding: 16px; align-items: flex-start; }
+  .mydash-hero h1 { font-size: 1.3rem; }
+  .streak { width: 78px; padding: 8px 6px; }
+  .streak b { font-size: 1.5rem; }
+}

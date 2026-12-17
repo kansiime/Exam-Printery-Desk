@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Shell } from "@/components/Shell";
-import { PageHead } from "@/components/ui";
+import { MyDashboard } from "@/components/MyDashboard";
 import { PrintingWork } from "@/components/PrintingWork";
 import type { Me } from "@/lib/session";
 
@@ -18,7 +18,7 @@ function Print({ me }: { me: Me }) {
   if (boss) return null;
   return (
     <>
-      <PageHead title="Printing" />
+      <MyDashboard />
       <PrintingWork me={me} />
     </>
   );

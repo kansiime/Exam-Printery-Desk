@@ -1,4 +1,5 @@
 "use client";
+import { MyDashboard } from "@/components/MyDashboard";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, DataTable, EmptyCard, ErrorNote, Feed, PageHead, Pill, T, useAction } from "@/components/ui";
@@ -39,7 +40,7 @@ function Store({ me }: { me: Me }) {
   return (
     <>
       <ErrorNote error={sum.error} />
-      <PageHead title="Store" sub={<>Fold and count what the printer sends, issue copies to sales people, and take back what they didn&apos;t sell.</>} />
+      <MyDashboard />
       <section className="block">
         <h3>1. Fold and count</h3>
         {exams.filter((e) => e.to_count).map((e) => <CountTicket key={e.id} exam={e} onDone={reload} />)}

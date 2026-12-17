@@ -1,4 +1,5 @@
 "use client";
+import { MyDashboard } from "@/components/MyDashboard";
 import { useCallback, useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, EmptyCard, ErrorNote, Feed, Kpi, PageHead, PhotoInput, Pill, T, useAction, useToast } from "@/components/ui";
@@ -52,7 +53,7 @@ function FieldScreen() {
   return (
     <>
       <ErrorNote error={sum.error} />
-      <PageHead title="My field work" sub={<>Count the copies the store gives you and enter the number, then record every school you visit. With no network, visits save on your phone and send later.</>} />
+      <MyDashboard />
 
       {!!s?.pending_issues.length && (
         <section className="block"><h3>Copies issued to you</h3>
@@ -76,12 +77,6 @@ function FieldScreen() {
         </section>
       )}
 
-      <div className="kpis">
-        <Kpi label="Copies with me" value={fmt(s?.holding)} />
-        <Kpi label="Copies sold" value={fmt(s?.sold)} />
-        <Kpi label="Cash to hand in" value={fmt(s?.cash_held)} bad={(s?.cash_held ?? 0) > 0} />
-        <Kpi label="My schools owe" value={fmt(s?.debt)} />
-      </div>
 
       {!!pending.length && (
         <section className="panel">
