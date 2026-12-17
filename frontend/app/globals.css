@@ -900,3 +900,7 @@ table.dailytable tfoot .cls, table.dailytable thead .cls { background: var(--bg)
 
 /* Selling table: like the store's */
 table.selltable td:first-child, table.selltable th:first-child { text-align: left; }
+
+/* Small line under a class name, phones only */
+.movetable .show-sm-block { display: none; }
+@media (max-width: 600px) { .movetable .show-sm-block { display: block; margin-top: 2px; } }

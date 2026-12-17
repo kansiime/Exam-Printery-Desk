@@ -29,16 +29,7 @@ export function FieldCopies() {
       </section>
       {!!(s?.pending_returns?.length || s?.handed_back?.length) && (
         <section className="block"><h3>Copies you handed back</h3>
-          {s.handed_back?.map((x) => (
-            <div className="ticket" key={"h" + x.id}>
-              <div className="head"><div className="t"><div className="no">HANDED OVER {when(x.created_at).toUpperCase()}</div><h3>{x.exam_name}</h3></div>
-                <div style={{ textAlign: "right" }}><div className="big" style={{ fontSize: "1.3rem" }}>{fmt(x.sales_count)}</div><div className="mini">your count</div></div></div>
-              {x.count_tries > 0
-                ? <div className="banner bad" style={{ margin: 0 }}><b>The store keeper&apos;s count didn&apos;t match yours.</b> Count the copies again together. If it still doesn&apos;t match, the owner will decide.</div>
-                : <span className="mini"><Pill cls="p-fold">Waiting for the store keeper</Pill> They count the copies without seeing your number. The return is done when the counts match.</span>}
-            </div>
-          ))}
-          {s.pending_returns.map((x) => <ReturnTicket key={x.id} x={x} onDone={reload} />)}
+          <HandedBackTable handed={s.handed_back ?? []} toConfirm={s.pending_returns} onDone={reload} />
         </section>
       )}
 
@@ -240,37 +231,85 @@ function IssueTicket({ x, onDone }: { x: Issue; onDone: () => void }) {
   );
 }
 
-function ReturnTicket({ x, onDone }: { x: PendingReturn; onDone: () => void }) {
+/** Every return in one table, class by class: copies you handed over (waiting for the store keeper's blind count)
+ *  and copies the store keeper took back (waiting for your count). */
+function HandedBackTable({ handed, toConfirm, onDone }: { handed: HandedBack[]; toConfirm: PendingReturn[]; onDone: () => void }) {
   const { busy, run } = useAction();
   const toast = useToast();
-  const [again, setAgain] = useState(x.count_tries > 0);
+  const [qty, setQty] = useState<Record<number, string>>({});
+  const [again, setAgain] = useState<Record<number, boolean>>({});
+  type Row = { id: number; group: string; cls: string; at: string; who: string; mine?: number; tries: number; input: boolean };
+  const rows: Row[] = [
+    ...handed.map((x) => ({ id: x.id, ...split(x.exam_name), at: x.created_at, who: "You handed over", mine: x.sales_count, tries: x.count_tries, input: false })),
+    ...toConfirm.map((x) => ({ id: x.id, ...split(x.exam_name), at: x.created_at, who: x.by ? `Taken back by ${x.by}` : "Taken back", tries: x.count_tries, input: true })),
+  ];
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
+  const filled = rows.filter((r) => r.input && qty[r.id] !== undefined && qty[r.id] !== "");
+  const inputs = rows.filter((r) => r.input).length;
+  const waitingMismatch = rows.filter((r) => !r.input && r.tries > 0).length;
+  const recount = rows.filter((r) => r.input && (r.tries > 0 || again[r.id])).length;
   return (
-    <div className="ticket">
-      <div className="head"><div className="t"><div className="no">TAKEN BACK {when(x.created_at).toUpperCase()}{x.by ? ` BY ${x.by.toUpperCase()}` : ""}</div><h3>{x.exam_name}</h3></div>
-        {again ? <Pill cls="p-bad">Count again</Pill> : <Pill cls="p-fold">Confirm</Pill>}</div>
-      {again && <div className="banner bad" style={{ margin: 0 }}><b>Your count didn&apos;t match the store keeper&apos;s.</b> Nothing was saved. Count the copies again together with the store keeper, then enter the new count. If it still doesn&apos;t match, the owner will decide.</div>}
-      <form className="row" onSubmit={async (e) => {
+    <section className="panel stockmoves">
+      <p className="mini" style={{ margin: 0 }}>{inputs
+        ? "Where there is a box, count the copies the store keeper took back and type your count. You don't see their number; the return is done when the counts match."
+        : "The store keeper counts each class without seeing your number. The return is done when the counts match."}</p>
+      {!!(waitingMismatch || recount) && <div className="banner bad" style={{ margin: 0 }}>
+        <b>{waitingMismatch + recount} class{waitingMismatch + recount > 1 ? "es" : ""} didn&apos;t match.</b> Count {waitingMismatch + recount > 1 ? "them" : "it"} again together with the store keeper. If it still doesn&apos;t match, the owner decides.</div>}
+      <form onSubmit={async (e) => {
         e.preventDefault();
-        const form = e.currentTarget;
-        const counted = Number(new FormData(form).get("counted"));
-        let res: { matched?: boolean; disputed?: boolean; accepted_at?: string | null } | null = null;
+        let matched = 0; const differ: string[] = []; const owner: string[] = []; const missed: Record<number, boolean> = {};
         const ok = await run(async () => {
-          try { res = await api(`returns/${x.id}/confirm`, { body: { counted } }); }
-          catch (err) {
-            if (err instanceof ApiError && err.status === 400 && (err.fields.counted || "").startsWith("Your count doesn")) { setAgain(true); form.reset(); res = { matched: false }; return; }
-            throw err;
+          for (const r of filled) {
+            try {
+              const res = await api<{ matched?: boolean; disputed?: boolean }>(`returns/${r.id}/confirm`, { body: { counted: Number(qty[r.id]) } });
+              if (res?.disputed) owner.push(r.cls); else if (res?.matched === false) { differ.push(r.cls); missed[r.id] = true; } else matched++;
+            } catch (err) {
+              if (err instanceof ApiError && err.status === 400 && (err.fields.counted || "").startsWith("Your count doesn")) { differ.push(r.cls); missed[r.id] = true; }
+              else throw err;
+            }
           }
         });
-        if (!ok) return;
-        const r = res as { matched?: boolean; disputed?: boolean; accepted_at?: string | null } | null;
-        if (r?.disputed) { toast("Still doesn't match. Sent to the owner to decide."); onDone(); }
-        else if (r?.matched === false) toast("Count doesn't match. Count again together.");
-        else { toast("Counts match. The return is done."); onDone(); }
+        if (!ok) { onDone(); return; }
+        setAgain({ ...again, ...missed });
+        toast([matched && `${matched} return${matched > 1 ? "s" : ""} done: the counts match.`,
+          differ.length && `Count again with the store keeper: ${differ.join(", ")}.`,
+          owner.length && `Sent to the owner to decide: ${owner.join(", ")}.`].filter(Boolean).join(" "));
+        setQty({}); onDone();
       }}>
-        <input name="counted" type="number" min={0} inputMode="numeric" required placeholder="How many did you hand back?" style={{ maxWidth: 240 }} aria-label="Copies you handed back" />
-        <button disabled={busy}><T>Confirm my count</T></button>
+        <div className="tablewrap"><table className="movetable">
+          <thead><tr><th>Class</th><th className="hide-sm">When</th><th className="hide-sm">Status</th><th className="n">Your count</th></tr></thead>
+          <tbody>
+            {[...groups.entries()].map(([g, rs]) => [
+              <tr key={"g" + g} className="grp"><td colSpan={4}>{g}</td></tr>,
+              ...rs.sort((a, b) => rank(a.cls) - rank(b.cls) || a.at.localeCompare(b.at)).map((r) => {
+                const bad = r.tries > 0 || again[r.id];
+                return (
+                  <tr key={(r.input ? "c" : "h") + r.id} className={qty[r.id] ? "filled" : ""}>
+                    <td><b>{r.cls}</b>{bad && <span className="againtag">count again</span>}
+                      <span className="mini show-sm-block">{r.input ? "Type your count" : "Waiting for the store keeper"}</span></td>
+                    <td className="hide-sm mini">{r.who} {when(r.at)}</td>
+                    <td className="hide-sm">{r.input
+                      ? <Pill cls={bad ? "p-bad" : "p-fold"}>{bad ? "Count again" : "Your count needed"}</Pill>
+                      : <Pill cls={bad ? "p-bad" : "p-fold"}>{bad ? "Count again together" : "Waiting for the store keeper"}</Pill>}</td>
+                    <td className="n">{r.input
+                      ? <input type="number" min={0} inputMode="numeric" placeholder="—" value={qty[r.id] ?? ""} className={bad && !qty[r.id] ? "bad" : ""}
+                          aria-label={`Copies you handed back: ${r.group} ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.id]: e.target.value })} />
+                      : <b>{fmt(r.mine ?? 0)}</b>}</td>
+                  </tr>
+                );
+              }),
+            ])}
+          </tbody>
+          <tfoot><tr><td>Total</td><td className="hide-sm" /><td className="hide-sm" />
+            <td className="n">{fmt(rows.reduce((t, r) => t + (r.input ? Number(qty[r.id] || 0) : r.mine ?? 0), 0))}</td></tr></tfoot>
+        </table></div>
+        {!!inputs && <div className="movefoot">
+          <span className="mini">{filled.length ? `${filled.length} count${filled.length > 1 ? "s" : ""} to confirm` : "Type what you counted. You can do some now and the rest later."}</span>
+          <button disabled={busy || !filled.length}><T>Confirm my counts</T></button>
+        </div>}
       </form>
-      <span className="mini">Count the copies yourself as you hand them over. The return is done only when your count matches the store keeper&apos;s.</span>
-    </div>
+    </section>
   );
 }
+
