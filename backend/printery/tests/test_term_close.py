@@ -73,7 +73,8 @@ def test_a_term_exam_closes_only_when_everything_is_accounted_for(api, team, dja
     assert Notification.objects.filter(recipient=team["owner"], title__startswith="Final count doesn't match").exists()
 
     # Musa returns his copies, so the store's count is out of date and must be done again.
-    post(api["store"], "/api/returns/", {"exam": p7.id, "sales": team["sales"].id, "qty": 20})
+    ret = post(api["store"], "/api/returns/", {"exam": p7.id, "sales": team["sales"].id, "qty": 20})
+    post(api["sales"], f"/api/returns/{ret['id']}/confirm/", {"counted": 20})  # Musa's own count matches
     check = api["owner"].get(url).data
     assert any("after the final count" in w for w in whats(check))
     assert api["store"].post("/api/leftover-counts/", {"exam": p7.id, "counted": 67}, format="json").data["matched"] is False

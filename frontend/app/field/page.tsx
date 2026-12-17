@@ -3,7 +3,7 @@ import { MyDashboard } from "@/components/MyDashboard";
 import { useCallback, useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { CancelOrReport, EmptyCard, ErrorNote, Feed, Kpi, PageHead, PhotoInput, Pill, T, useAction, useToast } from "@/components/ui";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { fmt, today, ugx, when } from "@/lib/format";
 import { discard, flush, listPending, submitVisit } from "@/lib/outbox";
 import { useData } from "@/lib/session";
@@ -16,7 +16,8 @@ import { SchoolPicker } from "@/components/SchoolPicker";
 
 type Holding = { exam: number; name: string; level: string; qty: number; price: number; numbered: boolean };
 type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; sales_count: number | null; count_tries: number; disputed: boolean };
-type Field = { holding: number; sold: number; cash_held: number; debt: number; momo: number; holding_by_exam: Holding[]; pending_issues: Issue[] };
+type Field = { holding: number; sold: number; cash_held: number; debt: number; momo: number; holding_by_exam: Holding[]; pending_issues: Issue[]; pending_returns: PendingReturn[] };
+type PendingReturn = { id: number; exam_name: string; by: string; created_at: string; count_tries: number };
 type School = { id: number; name: string; district: string };
 type Visit = { id: number; school_name: string; exam_name: string; copies: number; paid: number; debt: number; price_status: string; date: string; confirmation: string };
 
@@ -54,6 +55,12 @@ function FieldScreen() {
     <>
       <ErrorNote error={sum.error} />
       <MyDashboard />
+
+      {!!s?.pending_returns?.length && (
+        <section className="block"><h3>Copies you handed back</h3>
+          {s.pending_returns.map((x) => <ReturnTicket key={x.id} x={x} onDone={reload} />)}
+        </section>
+      )}
 
       {!!s?.pending_issues.length && (
         <section className="block"><h3>Copies issued to you</h3>
@@ -221,4 +228,40 @@ function where(): Promise<{ lat: string; lng: string } | null> {
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 },
     );
   });
+}
+
+/** The sales person's own count of copies they handed back to the store (blind: they don't see the store's number). */
+function ReturnTicket({ x, onDone }: { x: PendingReturn; onDone: () => void }) {
+  const { busy, run } = useAction();
+  const toast = useToast();
+  const [again, setAgain] = useState(x.count_tries > 0);
+  return (
+    <div className="ticket">
+      <div className="head"><div className="t"><div className="no">TAKEN BACK {when(x.created_at).toUpperCase()}{x.by ? ` BY ${x.by.toUpperCase()}` : ""}</div><h3>{x.exam_name}</h3></div>
+        {again ? <Pill cls="p-bad">Count again</Pill> : <Pill cls="p-fold">Confirm</Pill>}</div>
+      {again && <div className="banner bad" style={{ margin: 0 }}><b>Your count didn&apos;t match the store keeper&apos;s.</b> Nothing was saved. Count the copies again together with the store keeper, then enter the new count. If it still doesn&apos;t match, the owner will decide.</div>}
+      <form className="row" onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const counted = Number(new FormData(form).get("counted"));
+        let res: { matched?: boolean; disputed?: boolean; accepted_at?: string | null } | null = null;
+        const ok = await run(async () => {
+          try { res = await api(`returns/${x.id}/confirm`, { body: { counted } }); }
+          catch (err) {
+            if (err instanceof ApiError && err.status === 400 && (err.fields.counted || "").startsWith("Your count doesn")) { setAgain(true); form.reset(); res = { matched: false }; return; }
+            throw err;
+          }
+        });
+        if (!ok) return;
+        const r = res as { matched?: boolean; disputed?: boolean; accepted_at?: string | null } | null;
+        if (r?.disputed) { toast("Still doesn't match. Sent to the owner to decide."); onDone(); }
+        else if (r?.matched === false) toast("Count doesn't match. Count again together.");
+        else { toast("Counts match. The return is done."); onDone(); }
+      }}>
+        <input name="counted" type="number" min={0} inputMode="numeric" required placeholder="How many did you hand back?" style={{ maxWidth: 240 }} aria-label="Copies you handed back" />
+        <button disabled={busy}><T>Confirm my count</T></button>
+      </form>
+      <span className="mini">Count the copies yourself as you hand them over. The return is done only when your count matches the store keeper&apos;s.</span>
+    </div>
+  );
 }

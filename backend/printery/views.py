@@ -395,14 +395,91 @@ class IssueViewSet(CreateListViewSet):
 
 
 class ReturnViewSet(CreateListViewSet):
+    """Copies a sales person brings back. The store keeper counts them; the sales person enters their own count
+    (blind). A match accepts the return; a mismatch is counted again together; if it still differs, the owner or a
+    manager decides. Until then the copies are neither the sales person's to sell nor the store's to issue."""
     serializer_class = S.ReturnSerializer
-    permission_classes = [roles(OWNER, STORE)]
-    queryset = Return.objects.select_related("exam", "sales")
+    permission_classes = [roles(OWNER, STORE, read=(SALES,))]
+    TRIES = 2
+
+    def get_queryset(self):
+        qs = Return.objects.select_related("exam", "sales", "created_by")
+        if role_of(self.request) == SALES:
+            qs = qs.filter(sales=self.request.user)
+        if self.request.query_params.get("disputed"):
+            qs = qs.filter(disputed=True)
+        return qs
+
+    def get_permissions(self):
+        if self.action == "confirm":
+            return [roles(SALES)()]
+        return super().get_permissions()
 
     def perform_create(self, serializer):
         x = serializer.save(created_by=self.request.user)
-        N.tell([x.sales], f"{self.request.user.display_name} received {x.qty:,} copies of {x.exam.name} back from you", "", "/field")
+        # No number: the sales person counts what they handed back themselves.
+        N.tell([x.sales], f"{self.request.user.display_name} took back copies of {x.exam.name} from you",
+               "Enter how many copies you handed back. Count them yourself.", "/field", Notification.Level.ACTION)
         N.check_findings()
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request, pk=None):
+        x = self.get_object()
+        if x.accepted_at or x.disputed:
+            return Response(S.ReturnSerializer(x, context={"request": request}).data)
+        try:
+            counted = int(request.data.get("counted"))
+            assert counted >= 0
+        except (TypeError, ValueError, AssertionError):
+            return Response({"counted": "Enter how many copies you handed back."}, status=400)
+        x.sales_count, x.count_tries = counted, x.count_tries + 1
+        name, exam, keeper = request.user.display_name, x.exam.name, [x.created_by] if x.created_by else []
+        if counted == x.qty:
+            x.accepted_at = timezone.now()
+            x.save(update_fields=["sales_count", "count_tries", "accepted_at"])
+            N.tell(keeper, f"{name} confirmed the return of {exam}", f"Counts match: {x.qty:,} copies are back in the store.", "/store")
+            return Response(S.ReturnSerializer(x, context={"request": request}).data)
+        if x.count_tries < self.TRIES:
+            x.save(update_fields=["sales_count", "count_tries"])
+            N.tell(keeper + N.people(OWNER), f"Return counts don't match: {exam}",
+                   f"The store counted {x.qty:,}; {name} counted {counted:,}. Count the copies again together.", "/store",
+                   Notification.Level.ACTION)
+            return Response({"counted": "Your count doesn't match the store keeper's. Nothing was saved. Count the copies "
+                                        "again together with the store keeper, then enter the new count.", "matched": False}, status=400)
+        x.disputed = True
+        x.save(update_fields=["sales_count", "count_tries", "disputed"])
+        N.tell(keeper + N.people(OWNER, level=Notification.Level.URGENT), f"Return disputed: {exam}",
+               f"The store counted {x.qty:,}; {name} counted {counted:,} after counting again. The owner or a manager must "
+               "decide the right number on the Overview.", "/owner", Notification.Level.URGENT)
+        N.check_findings()
+        return Response({**S.ReturnSerializer(x, context={"request": request}).data, "matched": False})
+
+    @action(detail=True, methods=["post"])
+    def resolve(self, request, pk=None):
+        if not is_boss(request):
+            return Response({"detail": "Only the owner or a manager can decide a disputed return."}, status=403)
+        x = self.get_object()
+        if not x.disputed:
+            return Response({"detail": "This return is not disputed."}, status=400)
+        try:
+            qty = int(request.data.get("qty"))
+            assert qty >= 0
+        except (TypeError, ValueError, AssertionError):
+            return Response({"qty": "Enter the right number of copies."}, status=400)
+        most = Ledger().sales_stats(x.sales_id)["per_exam"].get(x.exam_id, 0) + x.qty
+        if qty > most:
+            return Response({"qty": f"{x.sales.display_name} had only {most:,} copies of this exam."}, status=400)
+        note = str(request.data.get("note") or "").strip()[:200]
+        whose = "store's count" if qty == x.qty else "sales person's count" if qty == x.sales_count else "a recount"
+        if qty != x.qty and sum((x.classes or {}).values()) != qty:
+            x.classes = {}
+        x.qty, x.disputed, x.accepted_at, x.resolved_at, x.resolved_by = qty, False, timezone.now(), timezone.now(), request.user
+        x.resolution = f"{request.user.display_name} decided {qty:,} ({whose})" + (f": {note}" if note else "")
+        x.save()
+        N.tell([u for u in [x.created_by, x.sales] if u], f"Return of {x.exam.name} decided",
+               f"{request.user.display_name} set it to {qty:,} copies.", "/store")
+        N.check_findings()
+        return Response(S.ReturnSerializer(x, context={"request": request}).data)
 
 
 class SchoolViewSet(CreateListViewSet, mixins.UpdateModelMixin):
@@ -747,8 +824,10 @@ def field_summary(request):
     pending = S.IssueSerializer(Issue.objects.filter(id__in=st["pending_issues"]).select_related("exam", "sales", "created_by"), many=True,
                                 context={"request": request}).data
     # Not "not_accepted": that would tell the sales person how many were issued before they count.
-    return Response({**{k: v for k, v in st.items() if k not in ("per_exam", "pending_issues", "not_accepted")},
-                     "holding_by_exam": holding, "pending_issues": pending})
+    returns = S.ReturnSerializer(Return.objects.filter(id__in=st["pending_returns"]).select_related("exam", "created_by"), many=True,
+                                 context={"request": request}).data
+    return Response({**{k: v for k, v in st.items() if k not in ("per_exam", "pending_issues", "not_accepted", "pending_returns")},
+                     "holding_by_exam": holding, "pending_issues": pending, "pending_returns": returns})
 
 
 @api_view(["GET"])

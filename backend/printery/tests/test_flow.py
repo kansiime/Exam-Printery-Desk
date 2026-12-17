@@ -78,7 +78,8 @@ def test_clean_flow_balances(api, team):
     exam = full_flow(api, team)
     r = sell(api, exam)
     assert r.status_code == 201, r.data
-    post(api["store"], "/api/returns/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 10, "serials": "31-40"})
+    ret = post(api["store"], "/api/returns/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 10, "serials": "31-40"})
+    post(api["sales"], f"/api/returns/{ret['id']}/confirm/", {"counted": 10})  # Musa's own count matches
     post(api["store"], "/api/cash/", {"sales": team["sales"].id, "amount": 40000})
     post(api["store"], "/api/handovers/", {"amount": 40000, "method": "Cash in hand"})
 

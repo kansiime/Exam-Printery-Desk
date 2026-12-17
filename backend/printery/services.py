@@ -53,7 +53,9 @@ class Ledger:
         self.prints = list(PrintRun.objects.all())
         self.receipts = list(StoreReceipt.objects.all())
         self.issues = list(Issue.objects.all())
-        self.returns = list(Return.objects.all())
+        rets = list(Return.objects.all())
+        self.returns = [x for x in rets if x.accepted_at]  # only returns both counts agreed on (or the owner decided)
+        self.pending_returns = [x for x in rets if not x.accepted_at]
         self.visits = list(Visit.objects.select_related("exam", "school"))
         self.payments = list(Payment.objects.all())
         self.cash = list(CashHandover.objects.all())
@@ -134,6 +136,9 @@ class Ledger:
                 per_exam[x.exam_id] += x.qty
         for x in ret:
             per_exam[x.exam_id] -= x.qty
+        pend = [x for x in self.pending_returns if x.sales_id == user_id]
+        for x in pend:  # handed back, waiting for the counts to agree: no longer theirs to sell
+            per_exam[x.exam_id] -= x.qty
         for v in vs:
             per_exam[v.exam_id] -= v.copies
         cash_collected = sum(v.paid for v in vs if v.method == Method.CASH) + sum(
@@ -148,6 +153,7 @@ class Ledger:
             "cash_collected": cash_collected, "momo": momo, "handed": handed,
             "cash_held": cash_collected - handed, "debt": sum(self.visit_debt(v) for v in vs),
             "pending_issues": [x.id for x in iss if not x.accepted_at],
+            "pending_returns": [x.id for x in pend if not x.disputed],
         }
 
     def store_cash(self, keeper_id=None):
@@ -339,6 +345,10 @@ def branch_audit(ledger=None):
                        f"Decide the right number on the Overview; nothing can be issued until then.")
         elif p and r and p.qty != r.qty and not r.resolved_at:
             bad.append(f"{e.name}: printer posted {p.qty:,}, store counted {r.qty:,}. Difference {abs(p.qty - r.qty):,}.")
+        for x in L.pending_returns:
+            if x.exam_id == e.id and x.disputed:
+                bad.append(f"{e.name}: return disputed. The store counted {x.qty:,}, {L.name(x.sales_id)} counted "
+                           f"{x.sales_count:,}. Decide the right number on the Overview.")
         if s["in_store"] < 0:
             bad.append(f"{e.name}: the store issued {-s['in_store']:,} more copies than it counted.")
 

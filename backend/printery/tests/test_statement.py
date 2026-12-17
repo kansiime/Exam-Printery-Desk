@@ -96,7 +96,8 @@ def test_store_keeper_gets_a_pdf_of_their_work(api, team):
     exam = full_flow(api, team, printed=98, counted=98)  # Sam counted 98 and issued 40, which Musa accepted
     issue = post(api["store"], "/api/issues/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 10, "serials": "41-50"})
     api["sales"].post(f"/api/issues/{issue['id']}/accept/", {"counted": 9}, format="json")  # doesn't match
-    post(api["store"], "/api/returns/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 5, "serials": "36-40"})
+    ret = post(api["store"], "/api/returns/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 5, "serials": "36-40"})
+    post(api["sales"], f"/api/returns/{ret['id']}/confirm/", {"counted": 5})  # Musa's own count matches
     post(api["store"], "/api/cash/", {"sales": team["sales"].id, "amount": 20000})
     post(api["store"], "/api/handovers/", {"amount": 15000})
 

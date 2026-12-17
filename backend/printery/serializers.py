@@ -365,7 +365,23 @@ class ReturnSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Return
-        fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "created_at", "classes"]
+        fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "created_at", "classes",
+                  "sales_count", "count_tries", "accepted_at", "disputed", "resolution", "by"]
+        read_only_fields = ["sales_count", "count_tries", "accepted_at", "disputed", "resolution"]
+
+    by = serializers.CharField(source="created_by.display_name", read_only=True, default="")
+
+    def to_representation(self, r):
+        data = super().to_representation(r)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        role = None if user is None or user.is_superuser else user.role
+        if role == User.Role.STORE:
+            data.pop("sales_count", None)  # blind: neither side sees the other's count until they agree
+        if role == User.Role.SALES and not r.accepted_at:
+            for k in ("qty", "classes", "serials"):
+                data.pop(k, None)
+        return data
 
     def validate(self, data):
         not_closed(data["exam"])

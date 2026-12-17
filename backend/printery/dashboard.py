@@ -76,6 +76,7 @@ def _owner(L, user, today):
         best_seller = f"Top sales person this week: {L.name(sid)}, {n:,} copies."
     todo = [t for t in [
         {"text": "store counts to decide (didn't match the printer)", "count": sum(1 for r in L.receipts if r.disputed), "href": "/owner"},
+        {"text": "returns to decide (store and sales person counted differently)", "count": sum(1 for x in L.pending_returns if x.disputed), "href": "/owner"},
         {"text": "classes to print", "count": to_print, "href": "/owner/series?tab=print"},
         {"text": "printed, waiting for the store to count", "count": to_count, "href": "/store"},
         {"text": "prices to approve", "count": prices, "href": "/owner"},
@@ -140,6 +141,7 @@ def _store(L, user, today):
     todo = [t for t in [
         {"text": "printed exams to fold and count", "count": to_count, "href": "/store"},
         {"text": "issues not yet accepted by sales people", "count": not_accepted, "href": "/store"},
+        {"text": "returns waiting for the sales person's count", "count": sum(1 for x in L.pending_returns if not x.disputed), "href": "/store"},
         {"text": "UGX with you, to hand to the manager", "count": cash["held"], "href": "/cash", "money": True},
     ] if t["count"]]
     active = {_day(x.created_at) for x in L.issues if x.created_by_id == user.id} | {
@@ -188,6 +190,7 @@ def _sales(L, user, today):
         highlight = (highlight + " " if highlight else "") + f"Best school this week: {top} ({n:,} copies)."
     todo = [t for t in [
         {"text": "issues to count and accept", "count": pending, "href": "/field"},
+        {"text": "returns to confirm (how many you handed back)", "count": len(st["pending_returns"]), "href": "/field"},
         {"text": "UGX cash to hand in to the store", "count": st["cash_held"], "href": "/field", "money": True},
         {"text": "school debts past their due date", "count": overdue, "href": "/debts"},
     ] if t["count"]]

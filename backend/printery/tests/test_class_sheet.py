@@ -23,7 +23,8 @@ def flow_with_classes(api, team, split=True):
                                             "date": "2026-11-20", "copies": 25, "paid": 25000, "method": "cash", "note_no": "77",
                                             "note_photo": photo("n.jpg"), "classes": json.dumps(c({"P7": 25}))}, format="multipart")
     assert r.status_code == 201, r.data
-    post(api["store"], "/api/returns/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 5, "classes": c({"P6": 5})})
+    ret = post(api["store"], "/api/returns/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 5, "classes": c({"P6": 5})})
+    post(api["sales"], f"/api/returns/{ret['id']}/confirm/", {"counted": 5})  # Musa's own count matches
     return exam
 
 

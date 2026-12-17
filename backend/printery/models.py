@@ -285,6 +285,15 @@ class Return(Cancellable):
     qty = models.PositiveIntegerField()
     classes = models.JSONField(default=dict, blank=True, help_text="Optional split by class, e.g. {\"P7\": 40, \"P6\": 20}")
     serials = models.CharField(max_length=500, blank=True)
+    # Two blind counts: the store keeper's (qty) and the sales person's. A match accepts the return; a mismatch is
+    # counted again together; still different, it is disputed and the owner or a manager decides.
+    sales_count = models.PositiveIntegerField(null=True, blank=True)
+    count_tries = models.PositiveSmallIntegerField(default=0)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    disputed = models.BooleanField(default=False)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    resolution = models.CharField(max_length=300, blank=True)
     history = HistoricalRecords()
 
 

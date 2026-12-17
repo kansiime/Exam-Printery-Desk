@@ -74,7 +74,7 @@ def sheet_for(exams, title, subtitle=""):
         sellers[x.sales.display_name]["issued"] += x.qty
         step(x.created_at, _who(x), f"Issued to {x.sales.display_name}", x.qty, e, x.classes,
              "accepted" if x.accepted_at else "waiting for their count")
-    for x in Return.objects.filter(exam_id__in=ids).select_related("created_by", "sales"):
+    for x in Return.objects.filter(exam_id__in=ids, accepted_at__isnull=False).select_related("created_by", "sales"):
         e = by_id[x.exam_id]
         put("returned", e, x.qty, x.classes)
         sellers[x.sales.display_name]["returned"] += x.qty

@@ -15,7 +15,7 @@ type StoreExam = { id: number; name: string; level: string; numbered: boolean; c
   final_count?: boolean; to_count: boolean; printed_at: string | null; disputed?: boolean; count_again?: boolean };
 type Closing = { id: number; title: string; exams: { exam: number; label: string; state: "to_count" | "count_again" | "done"; counted_by: string }[] }[];
 type Summary = { printing: { exam: string; started_at: string; printer: string }[]; exams: StoreExam[]; sales: { id: number; name: string; cash_held: number; holding: Record<string, number> }[] };
-type Move = { id: number; exam_name: string; sales_name: string; qty: number; serials: string; created_at: string; accepted_at?: string | null; sales_count?: number | null; disputed?: boolean };
+type Move = { id: number; exam_name: string; sales_name: string; qty: number; serials: string; created_at: string; accepted_at?: string | null; sales_count?: number | null; disputed?: boolean; count_tries?: number };
 type Receipt = { id: number; exam_name: string; qty: number; serial_from: number | null; serial_to: number | null; created_at: string };
 
 export default function StorePage() {
@@ -33,7 +33,7 @@ function Store({ me }: { me: Me }) {
   const sales = sum.data?.sales ?? [];
   const moves = [
     ...(issues.data ?? []).map((x) => ({ key: "i" + x.id, at: x.created_at, text: <>Issued <b>{fmt(x.qty)}</b> of {x.exam_name} to {x.sales_name} {x.accepted_at ? <Pill cls="p-ready">Counted and accepted</Pill> : x.disputed ? <><Pill cls="p-bad">Their count: {fmt(x.sales_count)}</Pill> <span className="mini">Recount together; if you gave the wrong number, ask the manager to cancel this and issue again.</span></> : <Pill cls="p-fold">Waiting for their count</Pill>}</>, act: <CancelOrReport type="issue" id={x.id} onDone={reload} /> })),
-    ...(returns.data ?? []).map((x) => ({ key: "r" + x.id, at: x.created_at, text: <>Received <b>{fmt(x.qty)}</b> of {x.exam_name} back from {x.sales_name}</>, act: <CancelOrReport type="return" id={x.id} onDone={reload} /> })),
+    ...(returns.data ?? []).map((x) => ({ key: "r" + x.id, at: x.created_at, text: <>Received <b>{fmt(x.qty)}</b> of {x.exam_name} back from {x.sales_name}{x.disputed ? <> <Pill cls="p-bad">Waiting for owner</Pill></> : !x.accepted_at ? <> <Pill cls="p-fold">{(x.count_tries ?? 0) > 0 ? "Counts differ: count again together" : `Waiting for ${x.sales_name}'s count`}</Pill></> : null}</>, act: <CancelOrReport type="return" id={x.id} onDone={reload} /> })),
     ...(receipts.data ?? []).map((x) => ({ key: "c" + x.id, at: x.created_at, text: <>Counted <b>{fmt(x.qty)}</b> of {x.exam_name}{x.serial_from != null ? ` (serials ${x.serial_from}–${x.serial_to})` : ""}</>, act: <CancelOrReport type="receipt" id={x.id} onDone={reload} /> })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 15);
 
@@ -194,7 +194,7 @@ function ReturnForm({ exams, sales, onDone }: { exams: StoreExam[]; sales: Summa
       <form onSubmit={async (e) => {
         e.preventDefault();
         const form = e.currentTarget, f = new FormData(form);
-        const ok = await run(() => api("returns", { body: { sales: person!.id, exam: Number(f.get("exam")), qty: Number(f.get("qty")), classes: picked && !picked.level ? splitBody(split) : undefined } }), "Returns received");
+        const ok = await run(() => api("returns", { body: { sales: person!.id, exam: Number(f.get("exam")), qty: Number(f.get("qty")), classes: picked && !picked.level ? splitBody(split) : undefined } }), `Returns recorded. ${person!.name} now enters their own count; the copies are back in stock when the counts match.`);
         if (ok) { form.reset(); setSplit({}); onDone(); }
       }}>
         <label>Sales person<select value={person?.id ?? ""} onChange={(e) => setWho(Number(e.target.value))}>{sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
