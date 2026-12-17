@@ -914,3 +914,16 @@ table.issuedtable td:not(.n), table.issuedtable th:not(.n) { text-align: left; }
 table.issuedtable .sub { display: block; margin-top: 2px; }
 table.issuedtable td .p-fold, table.issuedtable td .p-bad, table.issuedtable td .p-ready { white-space: nowrap; }
 @media (max-width: 600px) { table.issuedtable td:first-child, table.issuedtable td:nth-child(2) { white-space: normal; } }
+
+/* Printer's table */
+.p-wait { background: var(--surface-2); color: var(--muted); }
+table.printtable td:not(.n), table.printtable th:not(.n) { text-align: left; }
+table.printtable .sub { display: block; margin-top: 2px; }
+table.printtable td.acts { text-align: right; white-space: nowrap; }
+table.printtable td.acts .linkish { margin-right: 10px; }
+table.printtable tr.subrow td { background: var(--surface-2); white-space: normal; }
+table.printtable tr.subrow .jobmore { padding: 4px 0; }
+@media (max-width: 600px) { table.printtable td:first-child { white-space: normal; } }
+table.printtable tr.subrow input { width: 100%; max-width: 280px; text-align: left; }
+table.printtable .acts-sm { margin-top: 8px; }
+table.printtable .acts-sm .linkish { margin-right: 12px; }
