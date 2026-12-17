@@ -6,8 +6,10 @@ import { useToast } from "./ui";
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Period → query: this term (the server's term dates), this month, last month, all time, or chosen dates. */
-function query(kind: string, from: string, to: string) {
+export function query(kind: string, from: string, to: string) {
   const now = new Date();
+  if (kind === "today") return `from=${iso(now)}&to=${iso(now)}`;
+  if (kind === "week") { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `from=${iso(d)}&to=${iso(now)}`; }
   if (kind === "month") return `from=${iso(new Date(now.getFullYear(), now.getMonth(), 1))}&to=${iso(now)}`;
   if (kind === "last") return `from=${iso(new Date(now.getFullYear(), now.getMonth() - 1, 1))}&to=${iso(new Date(now.getFullYear(), now.getMonth(), 0))}`;
   if (kind === "all") return "period=all";

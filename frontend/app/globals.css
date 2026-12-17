@@ -821,3 +821,10 @@ table.movetable .show-sm { display: none; }
   table.movetable td, table.movetable th { padding: 9px 8px; }
   table.movetable input[type=number] { width: 72px; }
 }
+
+/* Period summary */
+.periodsum .seg.chips { flex-wrap: wrap; }
+.periodsum .seg.chips button { padding: 6px 10px; font-size: .82rem; }
+.periodsum .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.periodsum .kpi { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.periodsum .kpi b { font-size: 1.3rem; font-variant-numeric: tabular-nums; }

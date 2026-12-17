@@ -10,7 +10,8 @@ import { DayClosesToConfirm } from "@/components/DayClose";
 import { StoreReportDownload } from "@/components/SalesReport";
 import { RequestMoreCopies } from "@/components/CopyRequests";
 import { ClassSplit, type Split, splitBody } from "@/components/ClassSplit";
-import { StockMoves } from "@/components/StockMoves";
+import { StockMoves, split } from "@/components/StockMoves";
+import { PeriodSummary } from "@/components/PeriodSummary";
 
 type StoreExam = { id: number; name: string; level: string; numbered: boolean; counted: number | null; issued: number | null; returned: number | null; in_store: number | null;
   final_count?: boolean; to_count: boolean; printed_at: string | null; disputed?: boolean; count_again?: boolean };
@@ -82,11 +83,12 @@ function Store({ me }: { me: Me }) {
       {(closing.data ?? []).map((c) => <FinalCount key={c.id} c={c} onDone={reload} />)}
       <StockMoves exams={exams} sales={sales} onDone={reload} />
       <DayClosesToConfirm />
+      <PeriodSummary title="What I counted, issued and took back in a period" />
       <section className="block">
         <h3>Stock</h3>
-        <DataTable<StoreExam> rows={exams.filter((e) => e.counted != null)} rowKey={(e) => e.id} empty="No stock yet."
+        <DataTable<StoreExam & { orders: number }> rows={byClass(exams.filter((e) => e.counted != null))} rowKey={(e) => e.id} empty="No stock yet."
           columns={[
-            { label: "Exam", cell: (e) => <><b>{e.name}</b>{e.disputed && <> <Pill cls="p-bad">Waiting for owner</Pill></>}</> },
+            { label: "Exam", cell: (e) => <><b>{e.name}</b>{e.orders > 1 && <span className="mini"> · {e.orders} orders</span>}{e.disputed && <> <Pill cls="p-bad">Waiting for owner</Pill></>}</> },
             { label: "Counted", cell: (e) => fmt(e.counted) },
             { label: "Issued", cell: (e) => fmt(e.issued) },
             { label: "Returned", cell: (e) => fmt(e.returned) },
@@ -101,6 +103,21 @@ function Store({ me }: { me: Me }) {
       <section className="panel"><h3>Recent store movements</h3><Feed items={moves} empty="Counts, issues and returns appear here." /></section>
     </>
   );
+}
+
+/** Extra orders of the same class are added into one stock row. */
+function byClass(list: StoreExam[]) {
+  const map = new Map<string, StoreExam & { orders: number }>();
+  const add = (a: number | null | undefined, b: number | null | undefined) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0));
+  for (const e of list) {
+    const { group, cls } = split(e.name);
+    const name = cls === "Copies" ? group : `${group} · ${cls}`;
+    const r = map.get(name);
+    if (!r) { map.set(name, { ...e, name, orders: 1 }); continue; }
+    map.set(name, { ...r, orders: r.orders + 1, counted: add(r.counted, e.counted), issued: add(r.issued, e.issued) ?? 0, returned: add(r.returned, e.returned) ?? 0,
+      in_store: add(r.in_store, e.in_store), disputed: r.disputed || e.disputed, final_count: r.final_count || e.final_count });
+  }
+  return [...map.values()];
 }
 
 /** Close of term: count the copies left of each class without seeing what the records say. */

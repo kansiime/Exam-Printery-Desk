@@ -11,13 +11,46 @@ export type MoveSales = { id: number; name: string; holding: Record<string, numb
 const ORDER = ["P.7", "P.6", "P.5", "P.4", "P.3", "P.2", "P.1", "Top", "Middle", "Baby"];
 export const rank = (c: string) => { const i = ORDER.findIndex((o) => c.toLowerCase().startsWith(o.toLowerCase())); return i < 0 ? 99 : i; };
 
-/** "EOT Term 1 2026 · P.7" → group "EOT Term 1 2026", class "P.7". */
+/** "EOT Term 1 2026 · P.7 (order 2)" → group "EOT Term 1 2026", class "P.7". Extra orders of a class share its row. */
 export function split(name: string) {
-  const i = name.lastIndexOf(" · ");
-  return i < 0 ? { group: name, cls: "Copies" } : { group: name.slice(0, i), cls: name.slice(i + 3) };
+  const clean = name.replace(/ \((order|more copies) \d+\)$/, "");
+  const i = clean.lastIndexOf(" · ");
+  return i < 0 ? { group: clean, cls: "Copies" } : { group: clean.slice(0, i), cls: clean.slice(i + 3) };
 }
 
-type Row = { exam: MoveExam; group: string; cls: string; avail: number; holds: number };
+export type Part = { id: number; avail: number };
+
+/** Add up the orders of one class into one row. */
+export function mergeParts<T extends { id: number; name: string; avail: number }>(items: T[]) {
+  const map = new Map<string, { key: string; group: string; cls: string; avail: number; parts: (Part & { item: T })[] }>();
+  for (const it of items) {
+    const { group, cls } = split(it.name);
+    const key = `${group}\u0000${cls}`;
+    const row = map.get(key) ?? { key, group, cls, avail: 0, parts: [] };
+    row.avail += it.avail;
+    row.parts.push({ id: it.id, avail: it.avail, item: it });
+    map.set(key, row);
+  }
+  for (const row of map.values()) row.parts.sort((a, b) => a.id - b.id);
+  return [...map.values()];
+}
+
+/** Share qty out over a class's orders: the oldest order that has enough, otherwise oldest first. */
+export function allocate(parts: Part[], qty: number): { id: number; qty: number }[] {
+  const sorted = [...parts].sort((a, b) => a.id - b.id);
+  const one = sorted.find((p) => p.avail >= qty);
+  if (one) return qty > 0 ? [{ id: one.id, qty }] : [];
+  const out: { id: number; qty: number }[] = [];
+  let left = qty;
+  for (const p of sorted) {
+    if (left <= 0) break;
+    const take = Math.min(p.avail, left);
+    if (take > 0) { out.push({ id: p.id, qty: take }); left -= take; }
+  }
+  return out;
+}
+
+type Row = { key: string; exam: MoveExam; parts: Part[]; group: string; cls: string; avail: number; holds: number };
 
 function grouped(rows: Row[]) {
   const map = new Map<string, Row[]>();
@@ -32,12 +65,16 @@ export function StockMoves({ exams, sales, onDone, boss = false }: { exams: Move
   const [who, setWho] = useState<number | null>(null);
   const person = sales.find((s) => s.id === who) ?? sales[0];
   const first = person?.name.split(" ")[0] ?? "They";
-  const issueRows: Row[] = exams.filter((e) => !e.disputed && !e.closed && !e.final_count && (e.in_store ?? 0) > 0)
-    .map((e) => ({ exam: e, ...split(e.name), avail: e.in_store ?? 0, holds: person?.holding[String(e.id)] ?? 0 }));
-  const returnRows: Row[] = person ? Object.entries(person.holding).filter(([, q]) => q > 0).map(([id, q]) => {
+  const toRows = (items: { id: number; name: string; avail: number; exam: MoveExam }[]): Row[] => mergeParts(items).map((m) => ({
+    key: m.key, exam: m.parts[0].item.exam, parts: m.parts, group: m.group, cls: m.cls, avail: m.avail,
+    holds: m.parts.reduce((t, p) => t + (person?.holding[String(p.id)] ?? 0), 0),
+  }));
+  const issueRows = toRows(exams.filter((e) => !e.disputed && !e.closed && !e.final_count && (e.in_store ?? 0) > 0)
+    .map((e) => ({ id: e.id, name: e.name, avail: e.in_store ?? 0, exam: e })));
+  const returnRows = person ? toRows(Object.entries(person.holding).filter(([, q]) => q > 0).map(([id, q]) => {
     const e = exams.find((x) => x.id === Number(id)) ?? { id: Number(id), name: "Exam", in_store: null };
-    return { exam: e, ...split(e.name), avail: q, holds: q };
-  }) : [];
+    return { id: e.id, name: e.name, avail: q, exam: e };
+  })) : [];
   return (
     <section className="panel stockmoves">
       {!boss && (
@@ -61,21 +98,21 @@ export function StockMoves({ exams, sales, onDone, boss = false }: { exams: Move
 
 function MoveTable({ kind, rows, person, boss, onDone }: { kind: "issue" | "return"; rows: Row[]; person: MoveSales; boss: boolean; onDone: () => void }) {
   const { busy, run } = useAction();
-  const [qty, setQty] = useState<Record<number, string>>({});
-  const [serials, setSerials] = useState<Record<number, string>>({});
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [serials, setSerials] = useState<Record<string, string>>({});
   const first = person.name.split(" ")[0];
   const groups = useMemo(() => grouped(rows), [rows]);
-  const n = (id: number) => Math.max(0, Math.floor(Number(qty[id] || 0)));
-  const picked = rows.filter((r) => n(r.exam.id) > 0);
-  const total = picked.reduce((t, r) => t + n(r.exam.id), 0);
-  const over = rows.find((r) => n(r.exam.id) > r.avail);
+  const n = (key: string) => Math.max(0, Math.floor(Number(qty[key] || 0)));
+  const picked = rows.filter((r) => n(r.key) > 0);
+  const total = picked.reduce((t, r) => t + n(r.key), 0);
+  const over = rows.find((r) => n(r.key) > r.avail);
   const issue = kind === "issue";
   if (!rows.length) return <p className="mini" style={{ margin: 0 }}>{issue ? "No copies in the store yet. Printed copies appear here once the store keeper has counted them." : `${person.name} holds no copies right now.`}</p>;
   const sum = (f: (r: Row) => number) => rows.reduce((t, r) => t + f(r), 0);
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
-      const body = { sales: person.id, rows: picked.map((r) => ({ exam: r.exam.id, qty: n(r.exam.id), serials: serials[r.exam.id] || "" })) };
+      const body = { sales: person.id, rows: picked.flatMap((r) => allocate(r.parts, n(r.key)).map((a, i) => ({ exam: a.id, qty: a.qty, serials: i === 0 ? serials[r.key] || "" : "" }))) };
       const ok = await run(() => api(issue ? "issues/bulk" : "returns/bulk", { body }),
         issue ? (boss ? `${fmt(total)} copies given. The store keeper hands them over; ${first} counts them at the store.` : `${fmt(total)} copies issued. ${first} now counts them.`)
               : `${fmt(total)} copies recorded back. ${first} now enters their own count; they are back in stock when the counts match.`);
@@ -92,14 +129,14 @@ function MoveTable({ kind, rows, person, boss, onDone }: { kind: "issue" | "retu
           {groups.map(([g, rs]) => [
             <tr key={"g" + g} className="grp"><td colSpan={5}>{g}</td></tr>,
             ...rs.map((r) => {
-              const v = n(r.exam.id), bad = v > r.avail;
+              const v = n(r.key), bad = v > r.avail;
               return (
-                <tr key={r.exam.id} className={v ? "filled" : ""}>
-                  <td><b>{r.cls}</b>{r.exam.numbered && v > 0 && <input className="serials" placeholder="Serials e.g. 001-040" value={serials[r.exam.id] ?? ""} onChange={(e) => setSerials({ ...serials, [r.exam.id]: e.target.value })} required aria-label={`Serial numbers for ${r.cls}`} />}</td>
+                <tr key={r.key} className={v ? "filled" : ""}>
+                  <td><b>{r.cls}</b>{r.parts.length > 1 && <span className="mini orders"> · {r.parts.length} orders</span>}{r.exam.numbered && v > 0 && <input className="serials" placeholder="Serials e.g. 001-040" value={serials[r.key] ?? ""} onChange={(e) => setSerials({ ...serials, [r.key]: e.target.value })} required aria-label={`Serial numbers for ${r.cls}`} />}</td>
                   <td className="n">{fmt(r.avail)}</td>
                   {issue && <td className="n hide-sm">{fmt(r.holds)}</td>}
-                  <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="0" value={qty[r.exam.id] ?? ""} className={bad ? "bad" : ""}
-                    aria-label={`${issue ? "Copies to give" : "Copies returned"}: ${r.group} ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.exam.id]: e.target.value })} /></td>
+                  <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="0" value={qty[r.key] ?? ""} className={bad ? "bad" : ""}
+                    aria-label={`${issue ? "Copies to give" : "Copies returned"}: ${r.group} ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.key]: e.target.value })} /></td>
                   <td className={`n hide-sm ${bad ? "bad" : "muted"}`}>{fmt(r.avail - v)}</td>
                 </tr>
               );

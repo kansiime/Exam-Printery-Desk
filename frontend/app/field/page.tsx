@@ -13,7 +13,8 @@ import { CloseMyDay } from "@/components/DayClose";
 import { ReceiptButton, ReceiptDialog } from "@/components/Receipt";
 import { ClassSplit, type Split, splitForm, splitTotal } from "@/components/ClassSplit";
 import { SchoolPicker } from "@/components/SchoolPicker";
-import { rank, split } from "@/components/StockMoves";
+import { allocate, mergeParts, rank } from "@/components/StockMoves";
+import { PeriodSummary } from "@/components/PeriodSummary";
 
 type Holding = { exam: number; name: string; level: string; qty: number; price: number; numbered: boolean };
 type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; by_role: string; handed_at: string | null; sales_count: number | null; count_tries: number; disputed: boolean };
@@ -100,6 +101,8 @@ function FieldScreen() {
       {!!s?.holding_by_exam.length && <HandBack holding={s.holding_by_exam} onDone={reload} />}
 
       <RequestMoreCopies who="sales" />
+
+      <PeriodSummary title="What I received and sold in a period" />
 
       <section className="panel"><h3>My sales report</h3>
         <p className="mini" style={{ margin: 0 }}>A PDF of what you received from the store, sold to each school, collected, handed in, and what schools still owe you.</p>
@@ -229,21 +232,21 @@ function where(): Promise<{ lat: string; lng: string } | null> {
 /** The sales person's own count of copies they handed back to the store (blind: they don't see the store's number). */
 function HandBack({ holding, onDone }: { holding: Holding[]; onDone: () => void }) {
   const { busy, run } = useAction();
-  const [qty, setQty] = useState<Record<number, string>>({});
-  const n = (id: number) => Math.max(0, Math.floor(Number(qty[id] || 0)));
-  const rows = holding.map((h) => ({ h, ...split(h.name) }));
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const n = (key: string) => Math.max(0, Math.floor(Number(qty[key] || 0)));
+  const rows = mergeParts(holding.map((h) => ({ id: h.exam, name: h.name, avail: h.qty }))).map((m) => ({ ...m, qty: m.avail }));
   const groups = new Map<string, typeof rows>();
   for (const r of rows) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
-  const picked = rows.filter((r) => n(r.h.exam) > 0);
-  const total = picked.reduce((t, r) => t + n(r.h.exam), 0);
-  const held = rows.reduce((t, r) => t + r.h.qty, 0);
-  const over = rows.find((r) => n(r.h.exam) > r.h.qty);
+  const picked = rows.filter((r) => n(r.key) > 0);
+  const total = picked.reduce((t, r) => t + n(r.key), 0);
+  const held = rows.reduce((t, r) => t + r.qty, 0);
+  const over = rows.find((r) => n(r.key) > r.qty);
   return (
     <section className="panel stockmoves"><h3>Hand back copies</h3>
       <p className="mini" style={{ margin: 0 }}>Bringing unsold copies back to the store? Count each class, give them to the store keeper, then tap “Handed over”. Leave a class empty to keep it. The store keeper counts them too, without seeing your numbers.</p>
       <form onSubmit={async (e) => {
         e.preventDefault();
-        const ok = await run(() => api("returns/hand-back", { body: { rows: picked.map((r) => ({ exam: r.h.exam, counted: n(r.h.exam) })) } }),
+        const ok = await run(() => api("returns/hand-back", { body: { rows: picked.flatMap((r) => allocate(r.parts, n(r.key)).map((a) => ({ exam: a.id, counted: a.qty }))) } }),
           `Handed over ${fmt(total)} copies. The store keeper now counts them.`);
         if (ok) { setQty({}); onDone(); }
       }}>
@@ -255,14 +258,14 @@ function HandBack({ holding, onDone }: { holding: Holding[]; onDone: () => void 
             {[...groups.entries()].map(([g, rs]) => [
               <tr key={"g" + g} className="grp"><td colSpan={4}>{g}</td></tr>,
               ...rs.sort((a, b) => rank(a.cls) - rank(b.cls)).map((r) => {
-                const v = n(r.h.exam), bad = v > r.h.qty;
+                const v = n(r.key), bad = v > r.qty;
                 return (
-                  <tr key={r.h.exam} className={v ? "filled" : ""}>
-                    <td><b>{r.cls}</b></td>
-                    <td className="n">{fmt(r.h.qty)}</td>
-                    <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="0" value={qty[r.h.exam] ?? ""} className={bad ? "bad" : ""}
-                      aria-label={`Copies you hand back: ${r.group} ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.h.exam]: e.target.value })} /></td>
-                    <td className={`n hide-sm ${bad ? "bad" : "muted"}`}>{fmt(r.h.qty - v)}</td>
+                  <tr key={r.key} className={v ? "filled" : ""}>
+                    <td><b>{r.cls}</b>{r.parts.length > 1 && <span className="mini orders"> · {r.parts.length} orders</span>}</td>
+                    <td className="n">{fmt(r.qty)}</td>
+                    <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="0" value={qty[r.key] ?? ""} className={bad ? "bad" : ""}
+                      aria-label={`Copies you hand back: ${r.group} ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.key]: e.target.value })} /></td>
+                    <td className={`n hide-sm ${bad ? "bad" : "muted"}`}>{fmt(r.qty - v)}</td>
                   </tr>
                 );
               }),
@@ -271,7 +274,7 @@ function HandBack({ holding, onDone }: { holding: Holding[]; onDone: () => void 
           <tfoot><tr><td>Total</td><td className="n">{fmt(held)}</td><td className="n">{fmt(total)}</td><td className="n hide-sm">{fmt(held - total)}</td></tr></tfoot>
         </table></div>
         <div className="movefoot">
-          <span className={`mini ${over ? "badtext" : ""}`}>{over ? `${over.cls}: you hold only ${fmt(over.h.qty)} copies.`
+          <span className={`mini ${over ? "badtext" : ""}`}>{over ? `${over.cls}: you hold only ${fmt(over.qty)} copies.`
             : picked.length ? `${picked.length} class${picked.length > 1 ? "es" : ""} · ${fmt(total)} copies back to the store` : "Type a number in at least one class."}</span>
           <button disabled={busy || !total || !!over}><T>{total ? `Handed over ${fmt(total)} copies` : "Handed over"}</T></button>
         </div>

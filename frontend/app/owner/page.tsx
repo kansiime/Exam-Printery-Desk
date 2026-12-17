@@ -10,6 +10,7 @@ import { fmt, when } from "@/lib/format";
 import { Me, needsName, useData } from "@/lib/session";
 import { MyDashboard } from "@/components/MyDashboard";
 import { CountDisputes } from "@/components/CountDisputes";
+import { PeriodSummary } from "@/components/PeriodSummary";
 import { DistributeCopies } from "@/components/StockMoves";
 
 type ExamRow = { id: number; closed: boolean; name: string; ordered_qty: number; price: number; created_at: string; printed: number | null; counted: number | null;
@@ -98,6 +99,8 @@ function OverviewScreen({ me }: { me: Me }) {
           <Findings items={d.findings.slice(0, 6)} />
         </section>
       )}
+
+      <PeriodSummary title="Issued and sold in a period" />
 
       <section className="block">
         <div className="sectiontitle"><h2>Exams</h2></div>
