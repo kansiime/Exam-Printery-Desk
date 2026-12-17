@@ -18,7 +18,7 @@ from accounts.models import User
 from . import serializers as S
 from .models import (
     CANCELLABLE, CashHandover, CorrectionRequest, Exam, ExamSeries, Issue, Method, MomoLine, OtherPrint, OwnerHandover,
-    PaperIssue, Payment, PrintRun, Return, School, SchoolCheck, StockCount, StockCountItem, StoreReceipt, Visit,
+    PaperIssue, Payment, PrintRun, Return, School, SchoolCheck, StockCount, StockCountItem, StoreCountTry, StoreReceipt, Visit,
 )
 from .branching import ALL, filter_scope, scope, use_branch
 from .permissions import OWNER, PRINTER, SALES, STORE, is_boss, role_of, roles
@@ -279,14 +279,68 @@ class ReceiptViewSet(CreateListViewSet):
     permission_classes = [roles(OWNER, STORE)]
     queryset = StoreReceipt.objects.select_related("exam")
 
-    def perform_create(self, serializer):
-        r = serializer.save(created_by=self.request.user)
-        printed = PrintRun.objects.filter(exam=r.exam, done_at__isnull=False).order_by("-done_at").first()
-        differs = printed and printed.qty != r.qty
-        N.tell_roles([OWNER], f"{self.request.user.display_name} counted {r.qty:,} copies of {r.exam.name}",
-                     f"Printer posted {printed.qty:,}. " + ("The counts don't match!" if differs else "Counts match.") if printed else "",
-                     "/owner", Notification.Level.URGENT if differs else Notification.Level.INFO, exclude=self.request.user)
+    TRIES = 2  # a count that differs from the printer's is not saved the first time: the store counts again
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.query_params.get("disputed"):
+            qs = qs.filter(disputed=True)
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        ser = self.get_serializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        exam, qty, name = ser.validated_data["exam"], ser.validated_data["qty"], request.user.display_name
+        printed = PrintRun.objects.filter(exam=exam, done_at__isnull=False).order_by("-done_at").first()
+        if printed and printed.qty is not None and printed.qty != qty:
+            tries = StoreCountTry.objects.filter(exam=exam).count() + 1
+            if tries < self.TRIES:
+                StoreCountTry.objects.create(exam=exam, qty=qty, created_by=request.user, branch=exam.branch)
+                N.tell_roles([OWNER], f"{name}'s count of {exam.name} doesn't match the printer's",
+                             f"Printer posted {printed.qty:,}; the store counted {qty:,}. The store keeper is counting again.",
+                             "/owner", Notification.Level.INFO, exclude=request.user)
+                # No number given back: the count stays blind.
+                return Response({"qty": "Your count doesn't match. Nothing was saved. Fold and count all the copies again carefully, "
+                                        "then enter the new count.", "matched": False, "tries": tries}, status=400)
+            r = ser.save(created_by=request.user, disputed=True, printed_qty=printed.qty)
+            N.tell_roles([OWNER], f"Count disputed: {exam.name}",
+                         f"The printer posted {printed.qty:,}; {name} counted {qty:,} twice. Nothing can be issued until you decide "
+                         "the right number on the Overview.", "/owner", Notification.Level.URGENT, exclude=request.user)
+            N.check_findings()
+            data = self.get_serializer(r).data
+            return Response({**data, "matched": False}, status=201)
+        r = ser.save(created_by=request.user)
+        N.tell_roles([OWNER], f"{name} counted {r.qty:,} copies of {exam.name}", "Counts match." if printed else "",
+                     "/owner", Notification.Level.INFO, exclude=request.user)
         N.check_findings()
+        return Response({**self.get_serializer(r).data, "matched": True}, status=201)
+
+    @action(detail=True, methods=["post"])
+    def resolve(self, request, pk=None):
+        """The owner or manager decides the right number for a disputed count."""
+        if not is_boss(request):
+            return Response({"detail": "Only the owner or a manager can decide a disputed count."}, status=403)
+        r = self.get_object()
+        if not r.disputed:
+            return Response({"detail": "This count is not disputed."}, status=400)
+        try:
+            qty = int(request.data.get("qty"))
+            assert qty >= 0
+        except (TypeError, ValueError, AssertionError):
+            return Response({"qty": "Enter the right number of copies."}, status=400)
+        note = str(request.data.get("note") or "").strip()[:200]
+        if qty != r.qty and sum((r.classes or {}).values()) != qty:
+            r.classes = {}
+        whose = "store's count" if qty == r.qty else "printer's count" if qty == r.printed_qty else "a recount"
+        r.qty, r.disputed, r.resolved_at, r.resolved_by = qty, False, timezone.now(), request.user
+        r.resolution = f"{request.user.display_name} decided {qty:,} ({whose})" + (f": {note}" if note else "")
+        r.save()
+        StoreCountTry.objects.filter(exam=r.exam).delete()
+        if r.created_by:
+            N.tell([r.created_by], f"{r.exam.name}: the count is decided",
+                   f"{request.user.display_name} set it to {qty:,} copies. You can issue copies of this exam now.", "/store")
+        N.check_findings()
+        return Response(self.get_serializer(r).data)
 
 
 class IssueViewSet(CreateListViewSet):
@@ -658,6 +712,7 @@ def store_summary(request):
     # While a term exam is closing, the store keeper does a final blind count, so they don't see what should be left.
     closing = set(ExamSeries.objects.filter(closing_started_at__isnull=False, closed_at__isnull=True).values_list("id", flat=True))
     blind = role_of(request) == STORE
+    retry = set(StoreCountTry.objects.values_list("exam_id", flat=True))
     for e in sorted(L.exams.values(), key=lambda x: x.created_at, reverse=True):
         st = L.exam_stats(e)
         printed = L.print_for(e.id)
@@ -668,7 +723,9 @@ def store_summary(request):
                       "final_count": hide,
                       # Blind count: the store keeper never sees the printer's figure.
                       "to_count": bool(printed) and st["counted"] is None and not e.closed_at, "closed": bool(e.closed_at),
-                      "printed_at": printed.done_at if printed else None})
+                      "printed_at": printed.done_at if printed else None,
+                      "disputed": any(r.exam_id == e.id and r.disputed for r in L.receipts),
+                      "count_again": not hide and st["counted"] is None and e.id in retry})
     sales = []
     for u in L.sales_people():
         st = L.sales_stats(u.id)

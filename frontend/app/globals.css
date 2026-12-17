@@ -210,6 +210,7 @@ form > div > button:not(.ghost):not(.danger), .actions button:not(.ghost):not(.d
 .p-bad { background: var(--bad-soft); color: var(--bad); }
 .banner { border-radius: var(--radius-sm); padding: 12px 14px; font-size: .9rem; background: var(--warn-soft); color: var(--warn); }
 .banner.info { background: var(--accent-soft); color: var(--ink); }
+.banner.bad { background: var(--bad-soft); color: var(--bad); }
 .alerts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .alerts li { padding: 12px 14px; border-radius: var(--radius-sm); font-size: .9rem; background: var(--warn-soft); color: var(--ink); border-left: 4px solid var(--warn); }
 .alerts li.bad { background: var(--bad-soft); border-left-color: var(--bad); }
@@ -790,3 +791,7 @@ a.kpi-link:hover { border-color: var(--accent); transform: translateY(-1px); }
   .streak { width: 78px; padding: 8px 6px; }
   .streak b { font-size: 1.5rem; }
 }
+.dispute-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dispute-nums > div { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.dispute-nums b { font-family: var(--f-display); font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.dispute-nums b.bad { color: var(--bad); }

@@ -48,7 +48,13 @@ def full_flow(api, team, printed=98, counted=98, meter_after=None):
     run = post(api["printer"], "/api/prints/", {"exam": exam["id"], "machine": "Main copier", "meter_before": 1000, "photo_before": photo()}, fmt="multipart")
     meter_after = meter_after if meter_after is not None else 1000 + printed * 8 + 2
     post(api["printer"], f"/api/prints/{run['id']}/finish/", {"qty": printed, "spoilt": 2, "meter_after": meter_after, "photo_after": photo()}, fmt="multipart")
-    post(api["store"], "/api/receipts/", {"exam": exam["id"], "qty": counted, "serial_from": 1, "serial_to": counted})
+    body = {"exam": exam["id"], "qty": counted, "serial_from": 1, "serial_to": counted}
+    if counted != printed:
+        # A count that differs is counted again; still different, it is disputed and nothing can be issued.
+        post(api["store"], "/api/receipts/", body, ok=(400,))
+        post(api["store"], "/api/receipts/", body)
+        return exam
+    post(api["store"], "/api/receipts/", body)
     issue = post(api["store"], "/api/issues/", {"exam": exam["id"], "sales": team["sales"].id, "qty": 40, "serials": "1-40"})
     post(api["sales"], f"/api/issues/{issue['id']}/accept/", {"counted": issue["qty"]})
     return exam
@@ -108,7 +114,7 @@ def test_meter_gap_between_jobs(api, team):
 
 def test_store_count_differs_from_printer(api, team):
     full_flow(api, team, printed=98, counted=97)
-    assert any("printer posted 98, store counted 97" in f for f in findings(api))
+    assert any("count disputed. Printer posted 98, store counted 97" in f for f in findings(api))
 
 
 def test_sales_cannot_oversell_or_reuse_notes_and_momo(api, team):

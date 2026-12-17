@@ -334,7 +334,10 @@ def branch_audit(ledger=None):
     # 3. Printer count vs store count, store balance
     for e in L.exams.values():
         p, r, s = L.print_for(e.id), L.receipt_for(e.id), L.exam_stats(e)
-        if p and r and p.qty != r.qty:
+        if p and r and r.disputed:
+            bad.append(f"{e.name}: count disputed. Printer posted {r.printed_qty or p.qty:,}, store counted {r.qty:,} twice. "
+                       f"Decide the right number on the Overview; nothing can be issued until then.")
+        elif p and r and p.qty != r.qty and not r.resolved_at:
             bad.append(f"{e.name}: printer posted {p.qty:,}, store counted {r.qty:,}. Difference {abs(p.qty - r.qty):,}.")
         if s["in_store"] < 0:
             bad.append(f"{e.name}: the store issued {-s['in_store']:,} more copies than it counted.")

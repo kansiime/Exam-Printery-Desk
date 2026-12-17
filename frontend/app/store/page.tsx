@@ -2,8 +2,8 @@
 import { MyDashboard } from "@/components/MyDashboard";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
-import { CancelOrReport, DataTable, EmptyCard, ErrorNote, Feed, PageHead, Pill, T, useAction } from "@/components/ui";
-import { api } from "@/lib/api";
+import { CancelOrReport, DataTable, EmptyCard, ErrorNote, Feed, PageHead, Pill, T, useAction, useToast } from "@/components/ui";
+import { ApiError, api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { type Me, useData } from "@/lib/session";
 import { DayClosesToConfirm } from "@/components/DayClose";
@@ -12,7 +12,7 @@ import { RequestMoreCopies } from "@/components/CopyRequests";
 import { ClassSplit, type Split, splitBody } from "@/components/ClassSplit";
 
 type StoreExam = { id: number; name: string; level: string; numbered: boolean; counted: number | null; issued: number | null; returned: number | null; in_store: number | null;
-  final_count?: boolean; to_count: boolean; printed_at: string | null };
+  final_count?: boolean; to_count: boolean; printed_at: string | null; disputed?: boolean; count_again?: boolean };
 type Closing = { id: number; title: string; exams: { exam: number; label: string; state: "to_count" | "count_again" | "done"; counted_by: string }[] }[];
 type Summary = { printing: { exam: string; started_at: string; printer: string }[]; exams: StoreExam[]; sales: { id: number; name: string; cash_held: number; holding: Record<string, number> }[] };
 type Move = { id: number; exam_name: string; sales_name: string; qty: number; serials: string; created_at: string; accepted_at?: string | null; sales_count?: number | null; disputed?: boolean };
@@ -54,7 +54,7 @@ function Store({ me }: { me: Me }) {
       </section>
       {(closing.data ?? []).map((c) => <FinalCount key={c.id} c={c} onDone={reload} />)}
       <div className="split">
-        <IssueForm exams={exams.filter((e) => e.final_count || (e.in_store ?? 0) > 0)} sales={sales} onDone={reload} />
+        <IssueForm exams={exams.filter((e) => !e.disputed && (e.final_count || (e.in_store ?? 0) > 0))} sales={sales} onDone={reload} />
         <ReturnForm exams={exams} sales={sales} onDone={reload} />
       </div>
       <DayClosesToConfirm />
@@ -62,7 +62,7 @@ function Store({ me }: { me: Me }) {
         <h3>Stock</h3>
         <DataTable<StoreExam> rows={exams.filter((e) => e.counted != null)} rowKey={(e) => e.id} empty="No stock yet."
           columns={[
-            { label: "Exam", cell: (e) => <b>{e.name}</b> },
+            { label: "Exam", cell: (e) => <><b>{e.name}</b>{e.disputed && <> <Pill cls="p-bad">Waiting for owner</Pill></>}</> },
             { label: "Counted", cell: (e) => fmt(e.counted) },
             { label: "Issued", cell: (e) => fmt(e.issued) },
             { label: "Returned", cell: (e) => fmt(e.returned) },
@@ -118,15 +118,32 @@ function FinalCount({ c, onDone }: { c: Closing[number]; onDone: () => void }) {
 
 function CountTicket({ exam, onDone }: { exam: StoreExam; onDone: () => void }) {
   const { busy, run } = useAction();
+  const toast = useToast();
   const [split, setSplit] = useState<Split>({});
+  const [again, setAgain] = useState(!!exam.count_again);
   return (
     <div className="ticket">
-      <div className="head"><div className="t"><div className="no">PRINTED {when(exam.printed_at).toUpperCase()}</div><h3>{exam.name}</h3></div><Pill cls="p-fold">To count</Pill></div>
+      <div className="head"><div className="t"><div className="no">PRINTED {when(exam.printed_at).toUpperCase()}</div><h3>{exam.name}</h3></div>
+        {again ? <Pill cls="p-bad">Count again</Pill> : <Pill cls="p-fold">To count</Pill>}</div>
+      {again && <div className="banner bad" style={{ margin: 0 }}><b>Your first count didn&apos;t match.</b> Nothing was saved. Fold and count all the copies again carefully, then enter the new count.
+        If it still doesn&apos;t match, the owner will decide the right number.</div>}
       <form className="grid2" onSubmit={async (e) => {
         e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        const ok = await run(() => api("receipts", { body: { exam: exam.id, qty: Number(f.get("qty")), serial_from: f.get("from") ? Number(f.get("from")) : null, serial_to: f.get("to") ? Number(f.get("to")) : null, classes: exam.level ? undefined : splitBody(split) } }), "Count confirmed");
-        if (ok) onDone();
+        const form = e.currentTarget, f = new FormData(form);
+        let result: { matched?: boolean; disputed?: boolean } | null = null;
+        const ok = await run(async () => {
+          try {
+            result = await api("receipts", { body: { exam: exam.id, qty: Number(f.get("qty")), serial_from: f.get("from") ? Number(f.get("from")) : null, serial_to: f.get("to") ? Number(f.get("to")) : null, classes: exam.level ? undefined : splitBody(split) } });
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 400 && (err.fields.qty || "").startsWith("Your count doesn")) { setAgain(true); form.reset(); result = { matched: false }; return; }
+            throw err;
+          }
+        });
+        if (!ok) return;
+        const r = result as { matched?: boolean; disputed?: boolean } | null;
+        if (r?.disputed) { toast("Still doesn't match. Saved and sent to the owner to decide. You can't issue this exam until then."); onDone(); }
+        else if (r?.matched === false) toast("Count doesn't match. Count again.");
+        else { toast("Count confirmed"); onDone(); }
       }}>
         <label>Copies folded and counted<input name="qty" type="number" min={0} inputMode="numeric" required placeholder="Count them yourself" /></label>
         {exam.numbered && <>

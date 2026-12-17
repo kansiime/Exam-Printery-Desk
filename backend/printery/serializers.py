@@ -273,7 +273,19 @@ class ReceiptSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StoreReceipt
-        fields = ["id", "exam", "exam_name", "qty", "serial_from", "serial_to", "created_at", "classes"]
+        fields = ["id", "exam", "exam_name", "qty", "serial_from", "serial_to", "created_at", "classes",
+                  "disputed", "printed_qty", "resolved_at", "resolution", "counted_by"]
+        read_only_fields = ["disputed", "printed_qty", "resolved_at", "resolution"]
+
+    counted_by = serializers.CharField(source="created_by.display_name", read_only=True, default="")
+
+    def to_representation(self, r):
+        data = super().to_representation(r)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and not user.is_superuser and user.role == User.Role.STORE:
+            data.pop("printed_qty", None)  # blind count: the store never sees the printer's figure
+        return data
 
     def validate(self, data):
         exam = data["exam"]
@@ -336,6 +348,9 @@ class IssueSerializer(serializers.ModelSerializer):
         if data["sales"].role != User.Role.SALES:
             raise serializers.ValidationError("Copies can only be issued to a sales person.")
         same_branch(data["sales"], data["sales"].display_name)
+        if StoreReceipt.objects.filter(exam=data["exam"], disputed=True).exists():
+            raise serializers.ValidationError("The store count of this exam doesn't match the printer's. "
+                                              "The owner or manager must decide the right number before copies are issued.")
         stats = Ledger().exam_stats(data["exam"])
         if data["qty"] > stats["in_store"]:
             raise serializers.ValidationError(f"Only {stats['in_store']:,} copies are in the store.")

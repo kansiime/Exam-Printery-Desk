@@ -222,7 +222,21 @@ class StoreReceipt(Cancellable):
     classes = models.JSONField(default=dict, blank=True, help_text="Optional split by class, e.g. {\"P7\": 40, \"P6\": 20}")
     serial_from = models.PositiveIntegerField(null=True, blank=True)
     serial_to = models.PositiveIntegerField(null=True, blank=True)
+    # Counts that don't match the printer: the store counts twice; if it still differs, the count is
+    # disputed and nothing can be issued until the owner or a manager decides the right number.
+    disputed = models.BooleanField(default=False)
+    printed_qty = models.PositiveIntegerField(null=True, blank=True, help_text="What the printer posted, when the counts differed")
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    resolution = models.CharField(max_length=300, blank=True)
     history = HistoricalRecords()
+
+
+class StoreCountTry(Base):
+    """A store count that didn't match the printer's and was not saved: the store keeper counts again."""
+
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="count_tries")
+    qty = models.PositiveIntegerField()
 
 
 class School(Base):

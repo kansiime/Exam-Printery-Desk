@@ -75,6 +75,7 @@ def _owner(L, user, today):
         sid, n = max(by_seller.items(), key=lambda kv: kv[1])
         best_seller = f"Top sales person this week: {L.name(sid)}, {n:,} copies."
     todo = [t for t in [
+        {"text": "store counts to decide (didn't match the printer)", "count": sum(1 for r in L.receipts if r.disputed), "href": "/owner"},
         {"text": "classes to print", "count": to_print, "href": "/owner/series?tab=print"},
         {"text": "printed, waiting for the store to count", "count": to_count, "href": "/store"},
         {"text": "prices to approve", "count": prices, "href": "/owner"},

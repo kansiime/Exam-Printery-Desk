@@ -21,7 +21,13 @@ def print_and_count(api, exam, printed=100, counted=100):
     run = post(api["printer"], "/api/prints/", {"exam": exam.id, "meter_before": 1000, "photo_before": photo()}, fmt="multipart")
     post(api["printer"], f"/api/prints/{run['id']}/finish/", {"qty": printed, "spoilt": 0, "meter_after": 1000 + printed * 4,
                                                              "photo_after": photo()}, fmt="multipart")
-    post(api["store"], "/api/receipts/", {"exam": exam.id, "qty": counted})
+    if counted == printed:
+        post(api["store"], "/api/receipts/", {"exam": exam.id, "qty": counted})
+        return
+    # Counted twice and still different: the owner decides (here: the store's count is right).
+    post(api["store"], "/api/receipts/", {"exam": exam.id, "qty": counted}, ok=(400,))
+    r = post(api["store"], "/api/receipts/", {"exam": exam.id, "qty": counted})
+    post(api["owner"], f"/api/receipts/{r['id']}/resolve/", {"qty": counted})
 
 
 def whats(check):

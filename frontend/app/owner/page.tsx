@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { Me, needsName, useData } from "@/lib/session";
 import { MyDashboard } from "@/components/MyDashboard";
+import { CountDisputes } from "@/components/CountDisputes";
 
 type ExamRow = { id: number; closed: boolean; name: string; ordered_qty: number; price: number; created_at: string; printed: number | null; counted: number | null;
   in_store: number; with_sales: number; sold: number; collected: number; debt: number; status: string };
@@ -50,6 +51,7 @@ function OverviewScreen({ me }: { me: Me }) {
         <NewOrder onDone={ov.reload} />
       </Disclosure>
 
+      <CountDisputes onDone={ov.reload} />
       <CopyRequestsInbox />
 
       <ResetRequests />
