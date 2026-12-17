@@ -94,15 +94,17 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [newName, setNewName] = useState("");
-  const [group, setGroup] = useState("");
 
   const rows: SellRow[] = useMemo(() => mergeParts(holding.map((h) => ({ ...h, id: h.exam, avail: h.qty }))).map((m) => ({
     key: m.key, group: m.group, cls: m.cls, avail: m.avail, parts: m.parts,
     price: m.parts[0].item.price, numbered: m.parts.some((p) => p.item.numbered),
   })), [holding]);
-  const groups = useMemo(() => [...new Set(rows.map((r) => r.group))], [rows]);
-  const shownGroup = groups.includes(group) ? group : groups[0] ?? "";
-  const shown = rows.filter((r) => r.group === shownGroup).sort((a, b) => rank(a.cls) - rank(b.cls));
+  // Every term exam the sales person holds, as heading rows, like the store's table.
+  const groups = useMemo(() => {
+    const map = new Map<string, SellRow[]>();
+    for (const r of rows) map.set(r.group, [...(map.get(r.group) ?? []), r]);
+    return [...map.entries()].map(([g, rs]) => [g, rs.sort((a, b) => rank(a.cls) - rank(b.cls))] as const);
+  }, [rows]);
   const n = (key: string) => Math.max(0, Math.floor(Number(qty[key] || 0)));
   // Each class's copies come out of its oldest orders first; each order keeps its own price.
   const amount = (r: SellRow) => allocate(r.parts, n(r.key)).reduce((t, a) => t + a.qty * (r.parts.find((p) => p.id === a.id)?.item.price ?? r.price), 0);
@@ -112,7 +114,7 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
   const over = rows.find((r) => n(r.key) > r.avail);
   const paidNow = method === "unpaid" ? 0 : paid === "" ? total : Number(paid);
   const owes = total - paidNow;
-  const pickedElsewhere = picked.filter((r) => r.group !== shownGroup);
+  const held = rows.reduce((t, r) => t + r.avail, 0);
 
   return (
     <section className="panel"><h3>Record a school visit</h3>
@@ -144,12 +146,7 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
         });
         if (ok) { setQty({}); setSerials({}); setPaid(""); setPhoto(null); setSchoolId(""); setNewName(""); setMethod("cash"); setFormKey((k) => k + 1); onSaved(how, savedId, lines.length > 1); }
       }}>
-        <div className="grid2">
-          <label>Term exam<select value={shownGroup} onChange={(e) => setGroup(e.target.value)} disabled={groups.length < 2}>
-            {groups.length ? groups.map((g) => <option key={g} value={g}>{g}</option>) : <option value="">You hold no copies</option>}
-          </select></label>
-          <label>Date<input name="date" type="date" required defaultValue={today()} /></label>
-        </div>
+        <label style={{ maxWidth: 320 }}>Date<input name="date" type="date" required defaultValue={today()} /></label>
         <div className="field-label">School
           <SchoolPicker schools={schools} recent={recent} value={schoolId} onChange={(v, typed) => { setSchoolId(v); if (typed !== undefined) setNewName(typed); }} />
         </div>
@@ -175,30 +172,33 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
           <thead><tr>
             <th>Class</th><th className="n">With you</th>
             <th className="n"><span className="hide-sm">Copies sold</span><span className="show-sm">Sold</span></th>
-            <th className="n hide-sm">Price (UGX)</th><th className="n">Amount</th>
+            <th className="n hide-sm">Price</th><th className="n">Amount</th><th className="n hide-sm">Left with you</th>
           </tr></thead>
           <tbody>
-            {shown.map((r) => {
-              const v = n(r.key), bad = v > r.avail;
-              return (
-                <tr key={r.key} className={v ? "filled" : ""}>
-                  <td><b>{r.cls}</b>{r.parts.length > 1 && <span className="mini orders"> · {r.parts.length} orders</span>}
-                    {r.numbered && v > 0 && <input className="serials" placeholder="Serials e.g. 001-040" value={serials[r.key] ?? ""} onChange={(e) => setSerials({ ...serials, [r.key]: e.target.value })} required aria-label={`Serial numbers for ${r.cls}`} />}</td>
-                  <td className="n">{fmt(r.avail)}</td>
-                  <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="0" value={qty[r.key] ?? ""} className={bad ? "bad" : ""}
-                    aria-label={`Copies sold: ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.key]: e.target.value })} /></td>
-                  <td className="n hide-sm muted">{fmt(r.price)}</td>
-                  <td className={`n ${bad ? "bad" : v ? "" : "muted"}`}>{v ? fmt(amount(r)) : "–"}</td>
-                </tr>
-              );
-            })}
+            {groups.map(([g, rs]) => [
+              <tr key={"g" + g} className="grp"><td colSpan={6}>{g}</td></tr>,
+              ...rs.map((r) => {
+                const v = n(r.key), bad = v > r.avail;
+                return (
+                  <tr key={r.key} className={v ? "filled" : ""}>
+                    <td><b>{r.cls}</b>{r.parts.length > 1 && <span className="mini orders"> · {r.parts.length} orders</span>}
+                      {r.numbered && v > 0 && <input className="serials" placeholder="Serials e.g. 001-040" value={serials[r.key] ?? ""} onChange={(e) => setSerials({ ...serials, [r.key]: e.target.value })} required aria-label={`Serial numbers for ${r.cls}`} />}</td>
+                    <td className="n">{fmt(r.avail)}</td>
+                    <td className="n"><input type="number" min={0} inputMode="numeric" placeholder="0" value={qty[r.key] ?? ""} className={bad ? "bad" : ""}
+                      aria-label={`Copies sold: ${r.group} ${r.cls}`} onChange={(e) => setQty({ ...qty, [r.key]: e.target.value })} /></td>
+                    <td className="n hide-sm muted">{fmt(r.price)}</td>
+                    <td className={`n ${bad ? "bad" : v ? "" : "muted"}`}>{fmt(amount(r))}</td>
+                    <td className={`n hide-sm ${bad ? "bad" : "muted"}`}>{fmt(r.avail - v)}</td>
+                  </tr>
+                );
+              }),
+            ])}
           </tbody>
           <tfoot><tr>
-            <td>Total</td><td className="n">{fmt(shown.reduce((t, r) => t + r.avail, 0))}</td>
-            <td className="n">{fmt(copies)}</td><td className="hide-sm" /><td className="n">{fmt(total)}</td>
+            <td>Total</td><td className="n">{fmt(held)}</td><td className="n">{fmt(copies)}</td>
+            <td className="hide-sm" /><td className="n">{fmt(total)}</td><td className="n hide-sm">{fmt(held - copies)}</td>
           </tr></tfoot>
         </table></div>
-        {!!pickedElsewhere.length && <p className="mini" style={{ margin: 0 }}>Also on this visit: {pickedElsewhere.map((r) => `${r.group} · ${r.cls} ${fmt(n(r.key))}`).join(", ")}.</p>}
         {over && <p className="mini badtext" style={{ margin: 0 }}>{over.cls}: you hold only {fmt(over.avail)} copies.</p>}
 
         <div className="grid3">
