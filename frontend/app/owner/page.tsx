@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { fmt, when } from "@/lib/format";
 import { Me, needsName, useData } from "@/lib/session";
 import { MyDashboard } from "@/components/MyDashboard";
+import { CopiesWhere } from "@/components/CopiesWhere";
 import { CountDisputes } from "@/components/CountDisputes";
 import { ExamsTable, type ExamRow } from "@/components/ExamsTable";
 
@@ -43,6 +44,7 @@ function OverviewScreen({ me }: { me: Me }) {
         <div className="banner info row"><span className="grow">Add your name so it shows here and on everything you record.</span><Link href="/account">Add my name</Link></div>
       )}
       <MyDashboard extra={!d ? null : serious ? <b className="warnline">{serious} serious warning{serious > 1 ? "s need" : " needs"} your attention.</b> : "Everything adds up. No serious warnings."} />
+      <CopiesWhere />
 
 
       <Disclosure title="New print order" sub="When a school says its exams are done" icon="plus" primary>

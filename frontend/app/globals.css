@@ -929,3 +929,8 @@ table.printtable .acts-sm { margin-top: 8px; }
 table.printtable .acts-sm .linkish { margin-right: 12px; }
 .autonote { display: grid; gap: 4px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
 .autonote b { letter-spacing: .04em; color: var(--muted); }
+
+/* Dashboard: where the copies are */
+.movetable .show-sm-cell { display: none; }
+@media (max-width: 600px) { .movetable .show-sm-cell { display: table-cell; } }
+.copieswhere { margin-top: 16px; }
