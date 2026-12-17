@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 
 from accounts import passwords
 from accounts import sessions as account_sessions
-from printery import extra_reports
+from printery import daily_sheet, extra_reports
 from printery import branch_settings, dashboard, branches, class_sheet, clean, copy_requests, extras, history, manager_report, period_summary, printer_report, receipts, reports, sales_report, series, statement, store_report, term_close, term_printing, weekly
 from printery import views as v
 
@@ -70,6 +70,7 @@ api = [
     path("reports/waiting-print/", extra_reports.waiting_print_report),
     path("reports/cash/", extra_reports.cash_report),
     path("reports/checks/", extra_reports.checks_report),
+    path("reports/daily/", daily_sheet.daily_sheet),
     path("series-excel/", series.all_series_excel),
     path("series/<int:series_id>/close/", term_close.close_series),
     path("leftover-counts/", term_close.leftover_counts),

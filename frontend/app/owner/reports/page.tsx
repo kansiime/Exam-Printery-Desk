@@ -7,6 +7,7 @@ import { api, download } from "@/lib/api";
 import { fmt, today, ugx, when } from "@/lib/format";
 import { type Me, isAdmin, useData } from "@/lib/session";
 import { ReportLibrary } from "@/components/ReportLibrary";
+import { DailySheet } from "@/components/DailySheet";
 import { ReceiptDialog } from "@/components/Receipt";
 
 type Totals = { value: number; collected: number; costs: number; commission: number; profit: number; debt: number; copies: number; schools: number };
@@ -37,7 +38,7 @@ function Reports({ me }: { me: Me }) {
   const ranges = useMemo(presets, []);
   const [range, setRange] = useState<[string, string]>(ranges["This month"]);
   const [custom, setCustom] = useState(false);
-  const [tab, setTab] = useState<"reports" | "exams" | "invoices" | "sales" | "schools" | "costs">("reports");
+  const [tab, setTab] = useState<"reports" | "daily" | "exams" | "invoices" | "sales" | "schools" | "costs">("reports");
   const [from, to] = range;
   const q = [from && `from=${from}`, to && `to=${to}`].filter(Boolean).join("&");
   const rep = useData<Report>(`reports${q ? "?" + q : ""}`);
@@ -61,7 +62,7 @@ function Reports({ me }: { me: Me }) {
   const margin = t && t.value > 0 ? Math.round((t.profit / t.value) * 100) : null;
   const collectedPct = t && t.value > 0 ? Math.round((t.collected / t.value) * 100) : null;
   const TABS: [typeof tab, string, number | null][] = [
-    ["reports", "All reports", null], ["exams", "Exams", d?.exams.length ?? null], ["invoices", "Invoices", d?.invoices.length ?? null], ["sales", "Sales people", d?.sales.length ?? null],
+    ["reports", "All reports", null], ["daily", "Day by day", null], ["exams", "Exams", d?.exams.length ?? null], ["invoices", "Invoices", d?.invoices.length ?? null], ["sales", "Sales people", d?.sales.length ?? null],
     ["schools", "Schools", d?.slow_payers.length ?? null], ["costs", "Costs", d?.expenses_by_category.length ?? null]];
 
   return (
@@ -93,7 +94,7 @@ function Reports({ me }: { me: Me }) {
         ))}
       </div>
 
-      {tab !== "reports" && <>
+      {tab !== "reports" && tab !== "daily" && <>
       <div className="rep-kpis">
         <div className="rep-kpi"><span className="l">Sales value</span><b>{ugx(t?.value)}</b><span className="mini">what schools were charged</span></div>
         <div className="rep-kpi"><span className="l">Money collected</span><b>{ugx(t?.collected)}</b><span className="mini">{collectedPct != null ? `${collectedPct}% of sales value` : "cash and mobile money"}</span></div>
@@ -196,6 +197,10 @@ function Reports({ me }: { me: Me }) {
             </section>
           </div>
         </section>
+      </div>
+
+      <div className={`tabpanel ${tab === "daily" ? "on" : ""}`}>
+        {tab === "daily" && <DailySheet q={q} intro="Like the paper sheet: classes down the side, a column for every date, then total, price and amount, for the period chosen above." />}
       </div>
 
       <div className={`tabpanel noprint ${tab === "reports" ? "on" : ""}`}>

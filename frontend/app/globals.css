@@ -877,3 +877,13 @@ table.invtable td:first-child { white-space: nowrap; }
 .replib-when.now { background: var(--good-soft, #E8F6EE); color: var(--good); }
 .replib-pick { margin: 0; }
 .replib-pick select { width: 100%; }
+.daily { display: grid; gap: 12px; }
+.daily-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.daily-controls label { margin: 0; min-width: 220px; }
+table.dailytable th.dt { text-align: center; line-height: 1.1; font-size: .66rem; }
+table.dailytable th.dt span { display: block; font-size: .95rem; color: var(--ink); letter-spacing: 0; }
+table.dailytable td, table.dailytable th { white-space: nowrap; }
+table.dailytable td.nil { color: var(--muted); }
+table.dailytable .tot { background: var(--accent-soft); }
+table.dailytable .cls { position: sticky; left: 0; background: var(--surface); z-index: 1; box-shadow: 1px 0 0 var(--line); }
+table.dailytable tfoot .cls, table.dailytable thead .cls { background: var(--bg); }
