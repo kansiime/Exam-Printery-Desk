@@ -42,7 +42,7 @@ def test_excel_download(api, team):
     r = api["owner"].get("/api/reports/excel/")
     assert r.status_code == 200 and "spreadsheetml" in r["Content-Type"]
     wb = load_workbook(BytesIO(r.content))
-    assert wb.sheetnames == ["Summary", "Exams", "Sales people", "Slow payers", "Sales", "Debt payments", "Expenses"]
+    assert wb.sheetnames == ["Summary", "Exams", "Sales people", "Slow payers", "Sales", "Invoices", "Debt payments", "Expenses"]
     assert wb["Sales"]["B2"].value == "St Mary's SS"
 
 

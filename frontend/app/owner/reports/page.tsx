@@ -7,12 +7,14 @@ import { api, branchHeaders, download } from "@/lib/api";
 import { fmt, today, ugx, when } from "@/lib/format";
 import { type Me, isAdmin, useData } from "@/lib/session";
 import { ManagerReportDownload } from "@/components/SalesReport";
+import { ReceiptDialog } from "@/components/Receipt";
 
 type Totals = { value: number; collected: number; costs: number; commission: number; profit: number; debt: number; copies: number; schools: number };
 type ExamRow = { id: number; name: string; sold: number; value: number; collected: number; debt: number; costs: number; profit: number; closed: boolean };
 type SalesRow = { id: number; name: string; schools: number; sold: number; value: number; collected: number; commission_percent: number; commission: number; open_debt: number; overdue_debt: number };
 type SchoolRow = { id: number; name: string; district: string; phone: string; value: number; copies: number; debt: number; oldest_debt_days: number; overdue: boolean };
-type Report = { totals: Totals; exams: ExamRow[]; best_exams: ExamRow[]; sales: SalesRow[]; top_schools: SchoolRow[]; slow_payers: SchoolRow[]; expenses_by_category: { category: string; amount: number }[] };
+type Report = { totals: Totals; exams: ExamRow[]; best_exams: ExamRow[]; sales: SalesRow[]; top_schools: SchoolRow[]; slow_payers: SchoolRow[]; expenses_by_category: { category: string; amount: number }[]; invoices: InvoiceRow[] };
+type InvoiceRow = { id: number; number: string; date: string; school: string; sales: string; exam: string; classes: string; copies: number; total: number; paid: number; balance: number; due: string | null; status: "paid" | "owing" | "overdue" };
 type Expense = { id: number; date: string; category: string; category_label: string; amount: number; exam_name: string; note: string };
 
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
@@ -35,7 +37,7 @@ function Reports({ me }: { me: Me }) {
   const ranges = useMemo(presets, []);
   const [range, setRange] = useState<[string, string]>(ranges["This month"]);
   const [custom, setCustom] = useState(false);
-  const [tab, setTab] = useState<"exams" | "sales" | "schools" | "costs" | "staff">("exams");
+  const [tab, setTab] = useState<"exams" | "invoices" | "sales" | "schools" | "costs" | "staff">("exams");
   const [from, to] = range;
   const q = [from && `from=${from}`, to && `to=${to}`].filter(Boolean).join("&");
   const rep = useData<Report>(`reports${q ? "?" + q : ""}`);
@@ -73,7 +75,7 @@ function Reports({ me }: { me: Me }) {
   const margin = t && t.value > 0 ? Math.round((t.profit / t.value) * 100) : null;
   const collectedPct = t && t.value > 0 ? Math.round((t.collected / t.value) * 100) : null;
   const TABS: [typeof tab, string, number | null][] = [
-    ["exams", "Exams", d?.exams.length ?? null], ["sales", "Sales people", d?.sales.length ?? null],
+    ["exams", "Exams", d?.exams.length ?? null], ["invoices", "Invoices", d?.invoices.length ?? null], ["sales", "Sales people", d?.sales.length ?? null],
     ["schools", "Schools", d?.slow_payers.length ?? null], ["costs", "Costs", d?.expenses_by_category.length ?? null], ["staff", "Staff reports", null]];
 
   return (
@@ -130,6 +132,12 @@ function Reports({ me }: { me: Me }) {
             ]} />
           {!!d?.best_exams.length && <div className="rep-rank"><h3>Best-selling</h3>
             <Ranked rows={d.best_exams.map((e) => ({ key: e.id, name: e.name, value: e.value, note: `${fmt(e.sold)} copies` }))} /></div>}
+        </section>
+      </div>
+
+      <div className={`tabpanel ${tab === "invoices" ? "on" : ""}`}>
+        <section className="block"><h2 className="printonly">Invoices</h2>
+          <Invoices rows={d?.invoices ?? []} />
         </section>
       </div>
 
@@ -275,4 +283,56 @@ function StaffCard({ title, icon, text, children }: { title: string; icon: strin
     </div>
   );
 
+}
+
+const INV_STATUS = { paid: ["Paid", "p-done"], owing: ["Owing", "p-print"], overdue: ["Overdue", "p-bad"] } as const;
+
+/** Every invoice in the period (one per school delivery), with what was paid and what is still owed. */
+function Invoices({ rows }: { rows: InvoiceRow[] }) {
+  const [show, setShow] = useState<"all" | "owing" | "overdue" | "paid">("all");
+  const [find, setFind] = useState("");
+  const [limit, setLimit] = useState(20);
+  const [open, setOpen] = useState<number | null>(null);
+  const count = (k: string) => rows.filter((r) => k === "owing" ? r.status !== "paid" : r.status === k).length;
+  const list = rows.filter((r) => (show === "all" || (show === "owing" ? r.status !== "paid" : r.status === show))
+    && (!find || `${r.school} ${r.number} ${r.sales}`.toLowerCase().includes(find.toLowerCase())));
+  const sum = (k: "copies" | "total" | "paid" | "balance") => list.reduce((a, r) => a + r[k], 0);
+  return <>
+    <div className="row invbar noprint">
+      <div className="seg" role="tablist" aria-label="Which invoices">
+        {([["all", "All", rows.length], ["owing", "Not fully paid", count("owing")], ["overdue", "Overdue", count("overdue")], ["paid", "Paid", count("paid")]] as const).map(([k, label, n]) => (
+          <button key={k} type="button" className={show === k ? "on" : ""} aria-selected={show === k} onClick={() => { setShow(k); setLimit(20); }}>{label}{n ? <span className="tabcount">{n}</span> : null}</button>
+        ))}
+      </div>
+      <input type="search" placeholder="Find a school, invoice or sales person" value={find} onChange={(e) => { setFind(e.target.value); setLimit(20); }} aria-label="Find an invoice" />
+    </div>
+    {!list.length ? <p className="empty">{rows.length ? "No invoices match." : "No school was given exams in this period."}</p> : <>
+      <div className="tablewrap"><table className="movetable invtable">
+        <thead><tr>
+          <th className="hide-sm">Invoice</th><th>School</th><th className="hide-sm">Classes</th><th className="n hide-sm">Copies</th>
+          <th className="n hide-sm">Total</th><th className="n hide-sm">Paid</th><th className="n">Balance</th><th>Status</th>
+        </tr></thead>
+        <tbody>{list.slice(0, limit).map((r) => (
+          <tr key={r.id}>
+            <td className="hide-sm"><button type="button" className="linkbtn" onClick={() => setOpen(r.id)} title="Open the invoice">{r.number}</button><div className="muted">{when(r.date)}</div></td>
+            <td><b>{r.school}</b><div className="muted">by {r.sales}</div>
+              <div className="muted show-sm-block"><button type="button" className="linkbtn" onClick={() => setOpen(r.id)}>{r.number}</button> · {when(r.date)} · {r.classes} · UGX {fmt(r.total)}</div></td>
+            <td className="hide-sm">{r.classes}<div className="muted">{r.exam}</div></td>
+            <td className="n hide-sm">{fmt(r.copies)}</td>
+            <td className="n hide-sm">{fmt(r.total)}</td>
+            <td className="n hide-sm">{fmt(r.paid)}</td>
+            <td className={`n ${r.balance ? "bad" : ""}`}>{fmt(r.balance)}</td>
+            <td><Pill cls={INV_STATUS[r.status][1]}>{INV_STATUS[r.status][0]}</Pill>{r.due && r.balance > 0 && <div className="muted">by {when(r.due)}</div>}</td>
+          </tr>
+        ))}</tbody>
+        <tfoot><tr>
+          <td className="hide-sm">{fmt(list.length)} {list.length === 1 ? "invoice" : "invoices"}</td><td><span className="show-sm">{fmt(list.length)} {list.length === 1 ? "invoice" : "invoices"}</span></td><td className="hide-sm" />
+          <td className="n hide-sm">{fmt(sum("copies"))}</td><td className="n hide-sm">{fmt(sum("total"))}</td><td className="n hide-sm">{fmt(sum("paid"))}</td>
+          <td className={`n ${sum("balance") ? "bad" : ""}`}>{fmt(sum("balance"))}</td><td />
+        </tr></tfoot>
+      </table></div>
+      {list.length > limit && <div className="row noprint"><button type="button" className="ghost" onClick={() => setLimit((n) => n + 40)}>Show more ({fmt(list.length - limit)} left)</button></div>}
+    </>}
+    {open && <ReceiptDialog kind="invoice" id={open} onClose={() => setOpen(null)} />}
+  </>;
 }

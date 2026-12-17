@@ -40,3 +40,19 @@ def test_one_invoice_for_the_delivery(api, team):
     assert r.status_code == 200 and r["Content-Type"] == "application/pdf" and r.content.startswith(b"%PDF")
     assert "invoice-INV-" in r["Content-Disposition"]
     assert anon.get(f"/api/r/invoice/{first['id']}/{check_code('sale', first['id'])}/").status_code == 404  # a sale code isn't an invoice code
+
+
+def test_invoices_in_owner_report(api, team):
+    exam = full_flow(api, team)
+    first = sell(api, exam, copies=10, paid=0, method="unpaid", due="2020-01-01", serials="1-10").data
+    sell(api, exam, school=first["school"], copies=5, paid=4000, serials="11-15", note_no="0013")
+    sell(api, exam, school=first["school"], copies=3, paid=6000, date="2026-11-21", serials="16-18", note_no="0014")
+    inv = api["owner"].get("/api/reports/?from=2026-11-01&to=2026-11-30").data["invoices"]
+    assert [i["number"] for i in inv] == [f"INV-{first['id'] + 2:06d}", f"INV-{first['id']:06d}"]  # newest first
+    assert inv[1]["copies"] == 15 and inv[1]["total"] == 30000 and inv[1]["balance"] == 26000 and inv[1]["status"] == "overdue"
+    assert inv[0]["status"] == "paid"
+    r = api["owner"].get("/api/reports/excel/?from=2026-11-01&to=2026-11-30")
+    from io import BytesIO
+    from openpyxl import load_workbook
+    ws = load_workbook(BytesIO(r.content))["Invoices"]
+    assert ws.max_row == 3 and ws["A2"].value.startswith("INV-")

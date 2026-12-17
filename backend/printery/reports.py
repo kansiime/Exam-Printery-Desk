@@ -12,6 +12,7 @@ from . import serializers as S
 from .models import Expense, Feedback, Method, Notification
 from .notify import OWNER, people, tell
 from .permissions import is_boss, roles
+from .invoices import invoice_list
 from .services import Ledger
 
 
@@ -99,11 +100,12 @@ def build_report(start=None, end=None):
         "exams": exams, "best_exams": sorted(exams, key=lambda r: r["sold"], reverse=True)[:5],
         "sales": sales, "top_schools": top_schools, "slow_payers": slow_payers,
         "expenses_by_category": [{"category": k, "amount": v} for k, v in sorted(by_cat.items(), key=lambda kv: -kv[1])],
+        "invoices": invoice_list(L, visits),
         "visits": visits, "payments": payments, "expenses": expenses, "ledger": L,
     }
 
 
-PUBLIC = ("from", "to", "totals", "exams", "best_exams", "sales", "top_schools", "slow_payers", "expenses_by_category")
+PUBLIC = ("from", "to", "totals", "exams", "best_exams", "sales", "top_schools", "slow_payers", "expenses_by_category", "invoices")
 
 
 @api_view(["GET"])
@@ -154,6 +156,10 @@ def report_excel(request):
     sheet("Sales", ["Date", "School", "Exam", "Sold by", "Copies", "Price", "Value", "Paid", "Method", "MoMo ID", "Delivery note", "Debt"],
           [[v.date, v.school.name, v.exam.name, L.name(v.sales_id), v.copies, v.price, L.visit_value(v), v.paid, v.get_method_display(),
             v.momo_id, v.note_no, L.visit_debt(v)] for v in sorted(r["visits"], key=lambda v: v.date)])
+    status = {"paid": "Paid", "owing": "Owing", "overdue": "Overdue"}
+    sheet("Invoices", ["Invoice", "Date", "School", "Sales person", "Exam", "Classes", "Copies", "Total (UGX)", "Paid (UGX)", "Balance (UGX)", "Pay by", "Status"],
+          [[i["number"], i["date"], i["school"], i["sales"], i["exam"], i["classes"], i["copies"], i["total"], i["paid"], i["balance"],
+            i["due"] or "", status[i["status"]]] for i in r["invoices"]])
     sheet("Debt payments", ["Date", "School", "Amount", "Method", "MoMo ID"],
           [[timezone.localtime(p.created_at).date(), L.visits and next((v.school.name for v in L.visits if v.id == p.visit_id), ""), p.amount,
             p.get_method_display(), p.momo_id] for p in r["payments"]])
@@ -161,7 +167,7 @@ def report_excel(request):
           [[x.date, x.get_category_display(), x.amount, x.exam.name if x.exam else "", x.note] for x in sorted(r["expenses"], key=lambda x: x.date)])
     from .series import xlsx
     return xlsx(wb, f"printery-report-{label.replace(' ', '_')}.xlsx", request, f"Business report: {label}",
-                "Sales, money collected, costs, profit, sales people, debts and expenses")
+                "Sales, invoices, money collected, costs, profit, sales people, debts and expenses")
 
 
 class ExpenseViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):

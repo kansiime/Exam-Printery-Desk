@@ -232,3 +232,35 @@ def pdf(visit, check):
     c.showPage()
     c.save()
     return buf.getvalue()
+
+
+def invoice_list(L, visits):
+    """The invoices for these visits, newest first, for the owner's reports. Works from the ledger already loaded,
+    grouping visits the same way the invoice does (one school, one sales person, one day)."""
+    today = timezone.localdate()
+    paid_later = {}
+    for p in L.payments:
+        paid_later[p.visit_id] = paid_later.get(p.visit_id, 0) + p.amount
+    groups = {}
+    for v in visits:
+        groups.setdefault((v.school_id, v.sales_id, v.date), []).append(v)
+    out = []
+    for vs in groups.values():
+        vs.sort(key=lambda v: v.id)
+        first = vs[0]
+        total = sum(L.visit_value(v) for v in vs)
+        paid = sum(v.paid + paid_later.get(v.id, 0) for v in vs)
+        balance = max(total - paid, 0)
+        dues = [v.due for v in vs if v.due]
+        due = min(dues) if dues else None
+        classes = sorted(vs, key=lambda v: -LEVEL_ORDER.get(v.exam.level, -1) if v.exam.level else 0)
+        out.append({
+            "id": first.id, "number": f"INV-{first.id:06d}", "date": first.date, "school": first.school.name,
+            "school_id": first.school_id, "sales": L.name(first.sales_id), "sales_id": first.sales_id,
+            "classes": ", ".join(dict.fromkeys(LEVEL_NAME.get(v.exam.level, "") or v.exam.name for v in classes)),  # extra orders once
+            "exam": " / ".join(sorted({v.exam.name.split(" · ")[0] for v in vs})),
+            "copies": sum(v.copies for v in vs), "total": total, "paid": paid, "balance": balance, "due": due,
+            "status": "paid" if not balance else ("overdue" if due and due < today else "owing"),
+        })
+    out.sort(key=lambda r: (r["date"], r["id"]), reverse=True)
+    return out

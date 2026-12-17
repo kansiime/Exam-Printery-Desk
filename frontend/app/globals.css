@@ -854,3 +854,14 @@ table.movetable button.more { min-height: 32px; padding: 2px 10px; font-size: 1.
 .tablehead .mini { font-weight: 400; }
 table.ordertable td, table.ordertable th { white-space: nowrap; }
 table.ordertable td.by { text-align: left; }
+
+.invbar { flex-wrap: wrap; gap: 10px; align-items: center; }
+.invbar input[type=search] { flex: 1; min-width: 200px; max-width: 340px; }
+.invtable .linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: var(--accent); font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+@media print { .invtable .hide-sm { display: table-cell !important; } .invtable .show-sm { display: none !important; } }
+table.invtable { width: 100%; }
+table.invtable td, table.invtable th { text-align: left; white-space: normal; }
+table.invtable td.n, table.invtable th.n { text-align: right; white-space: nowrap; }
+table.invtable td:first-child { white-space: nowrap; }
+.invtable .show-sm-block { display: none; }
+@media (max-width: 600px) { .invtable .show-sm-block { display: block; margin-top: 2px; } table.invtable td:first-child { white-space: normal; } }
