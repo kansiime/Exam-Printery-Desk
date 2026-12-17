@@ -15,7 +15,7 @@ import { ClassSplit, type Split, splitForm, splitTotal } from "@/components/Clas
 import { SchoolPicker } from "@/components/SchoolPicker";
 
 type Holding = { exam: number; name: string; level: string; qty: number; price: number; numbered: boolean };
-type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; sales_count: number | null; count_tries: number; disputed: boolean };
+type Issue = { id: number; exam_name: string; qty: number | null; created_at: string; by: string; by_role: string; sales_count: number | null; count_tries: number; disputed: boolean };
 type Field = { holding: number; sold: number; cash_held: number; debt: number; momo: number; holding_by_exam: Holding[]; pending_issues: Issue[]; pending_returns: PendingReturn[] };
 type PendingReturn = { id: number; exam_name: string; by: string; created_at: string; count_tries: number };
 type School = { id: number; name: string; district: string };
@@ -30,7 +30,6 @@ function FieldScreen() {
   const schools = useData<School[]>("schools");
   const visits = useData<Visit[]>("visits");
   const toast = useToast();
-  const { busy, run } = useAction();
   const [receiptFor, setReceiptFor] = useState<number | null>(null);
   const [pending, setPending] = useState<Awaited<ReturnType<typeof listPending>>>([]);
   const reload = useCallback(() => { sum.reload(); schools.reload(); visits.reload(); }, [sum, schools, visits]);
@@ -64,23 +63,7 @@ function FieldScreen() {
 
       {!!s?.pending_issues.length && (
         <section className="block"><h3>Copies issued to you</h3>
-          {s.pending_issues.map((x) => (
-            <div className="ticket" key={x.id}>
-              <div className="head"><div className="t"><div className="no">GIVEN {when(x.created_at).toUpperCase()} BY {x.by.toUpperCase()}</div><h3>{x.exam_name}</h3></div>
-                {x.disputed ? <Pill cls="p-bad">Count didn&apos;t match</Pill> : <Pill cls="p-fold">Count them</Pill>}</div>
-              {x.disputed && <p className="mini" style={{ margin: 0, color: "var(--bad)" }}>You counted {fmt(x.sales_count)}, which is not what the store gave. Count again together with the store keeper. Your manager has been told.</p>}
-              <form className="row" onSubmit={async (e) => {
-                e.preventDefault();
-                const counted = Number(new FormData(e.currentTarget).get("counted"));
-                await run(() => api(`issues/${x.id}/accept`, { body: { counted } }), "Your count matches. The copies are now yours.");
-                reload();
-              }}>
-                <input name="counted" type="number" min={0} inputMode="numeric" required placeholder="How many did you count?" style={{ maxWidth: 220 }} aria-label="Copies you counted" />
-                <button disabled={busy}>Confirm my count</button>
-              </form>
-              <span className="mini">Count every copy yourself. The copies become yours only when your count matches the store&apos;s.</span>
-            </div>
-          ))}
+          {s.pending_issues.map((x) => <IssueTicket key={x.id} x={x} onDone={reload} />)}
         </section>
       )}
 
@@ -231,6 +214,49 @@ function where(): Promise<{ lat: string; lng: string } | null> {
 }
 
 /** The sales person's own count of copies they handed back to the store (blind: they don't see the store's number). */
+function IssueTicket({ x, onDone }: { x: Issue; onDone: () => void }) {
+  const { busy, run } = useAction();
+  const toast = useToast();
+  const [again, setAgain] = useState(x.count_tries > 0);
+  const fromBoss = !!x.by_role && x.by_role !== "store";
+  if (x.disputed) return (
+    <div className="ticket">
+      <div className="head"><div className="t"><div className="no">GIVEN {when(x.created_at).toUpperCase()} BY {x.by.toUpperCase()}</div><h3>{x.exam_name}</h3></div><Pill cls="p-bad">Waiting for owner</Pill></div>
+      <span className="mini">Your count still didn&apos;t match after counting again, so the owner will decide the right number. You can&apos;t sell these copies until then.</span>
+    </div>
+  );
+  return (
+    <div className="ticket">
+      <div className="head"><div className="t"><div className="no">GIVEN {when(x.created_at).toUpperCase()} BY {x.by.toUpperCase()}</div><h3>{x.exam_name}</h3></div>
+        {again ? <Pill cls="p-bad">Count again</Pill> : <Pill cls="p-fold">{fromBoss ? "Collect at the store" : "Count them"}</Pill>}</div>
+      {again && <div className="banner bad" style={{ margin: 0 }}><b>Your count didn&apos;t match what was issued.</b> Nothing was accepted. Count the copies again together with the store keeper, then enter the new count. If it still doesn&apos;t match, the owner will decide.</div>}
+      {!again && fromBoss && <span className="mini">{x.by} gave you these copies. Go to the store to collect them, and count them there in front of the store keeper.</span>}
+      <form className="row" onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const counted = Number(new FormData(form).get("counted"));
+        let res: { matched?: boolean; disputed?: boolean } | null = null;
+        const ok = await run(async () => {
+          try { res = await api(`issues/${x.id}/accept`, { body: { counted } }); }
+          catch (err) {
+            if (err instanceof ApiError && err.status === 400 && (err.fields.counted || "").startsWith("Your count doesn")) { setAgain(true); form.reset(); res = { matched: false }; return; }
+            throw err;
+          }
+        });
+        if (!ok) return;
+        const r = res as { matched?: boolean; disputed?: boolean } | null;
+        if (r?.disputed) { toast("Still doesn't match. Sent to the owner to decide."); onDone(); }
+        else if (r?.matched === false) toast("Count doesn't match. Count again together with the store keeper.");
+        else { toast("Your count matches. The copies are now yours."); onDone(); }
+      }}>
+        <input name="counted" type="number" min={0} inputMode="numeric" required placeholder="How many did you count?" style={{ maxWidth: 220 }} aria-label="Copies you counted" />
+        <button disabled={busy}><T>Confirm my count</T></button>
+      </form>
+      <span className="mini">Count every copy yourself. The copies become yours only when your count matches what was issued.</span>
+    </div>
+  );
+}
+
 function ReturnTicket({ x, onDone }: { x: PendingReturn; onDone: () => void }) {
   const { busy, run } = useAction();
   const toast = useToast();

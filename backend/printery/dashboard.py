@@ -77,6 +77,7 @@ def _owner(L, user, today):
     todo = [t for t in [
         {"text": "store counts to decide (didn't match the printer)", "count": sum(1 for r in L.receipts if r.disputed), "href": "/owner"},
         {"text": "returns to decide (store and sales person counted differently)", "count": sum(1 for x in L.pending_returns if x.disputed), "href": "/owner"},
+        {"text": "issues to decide (issued and counted differently)", "count": sum(1 for x in L.issues if x.disputed and not x.accepted_at), "href": "/owner"},
         {"text": "classes to print", "count": to_print, "href": "/owner/series?tab=print"},
         {"text": "printed, waiting for the store to count", "count": to_count, "href": "/store"},
         {"text": "prices to approve", "count": prices, "href": "/owner"},
@@ -138,8 +139,11 @@ def _store(L, user, today):
         x.qty for x in L.issues if x.exam_id in open_ids) + sum(x.qty for x in L.returns if x.exam_id in open_ids)
     cash = L.store_cash(user.id)
     not_accepted = sum(1 for x in L.issues if not x.accepted_at)
+    store_ids = {u.id for u in L.users.values() if u.role == User.Role.STORE}
+    to_hand = sum(1 for x in L.issues if not x.accepted_at and x.created_by_id not in store_ids)
     todo = [t for t in [
         {"text": "printed exams to fold and count", "count": to_count, "href": "/store"},
+        {"text": "copies given by the owner or manager, to hand over", "count": to_hand, "href": "/store"},
         {"text": "issues not yet accepted by sales people", "count": not_accepted, "href": "/store"},
         {"text": "returns waiting for the sales person's count", "count": sum(1 for x in L.pending_returns if not x.disputed), "href": "/store"},
         {"text": "UGX with you, to hand to the manager", "count": cash["held"], "href": "/cash", "money": True},

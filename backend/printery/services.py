@@ -363,8 +363,8 @@ def branch_audit(ledger=None):
             warn.append(f"{u.display_name} has not yet accepted {n:,} issued copies.")
         for x in L.issues:
             if x.sales_id == u.id and x.disputed:
-                bad.append(f"{L.exams[x.exam_id].name if x.exam_id in L.exams else 'An exam'}: the store issued {x.qty:,} copies to "
-                           f"{u.display_name}, who counted {x.sales_count:,}. Recount them together.")
+                bad.append(f"{L.exams[x.exam_id].name if x.exam_id in L.exams else 'An exam'}: issue disputed. {x.qty:,} copies were "
+                           f"issued to {u.display_name}, who counted {x.sales_count:,} twice. The owner or a manager must decide.")
 
     # 5. Debts past promised date, school SMS disputes
     for v in L.visits:

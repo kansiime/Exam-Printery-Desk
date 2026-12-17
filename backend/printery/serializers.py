@@ -326,13 +326,13 @@ class IssueSerializer(serializers.ModelSerializer):
     sales_name = serializers.CharField(source="sales.display_name", read_only=True)
     by = serializers.CharField(source="created_by.display_name", read_only=True, default="")
 
-    disputed = serializers.BooleanField(read_only=True)
+    by_role = serializers.CharField(source="created_by.role", read_only=True, default="")
 
     class Meta:
         model = Issue
-        fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "accepted_at", "created_at", "by",
-                  "sales_count", "count_tries", "disputed", "classes"]
-        read_only_fields = ["accepted_at", "sales_count", "count_tries"]
+        fields = ["id", "exam", "exam_name", "sales", "sales_name", "qty", "serials", "accepted_at", "created_at", "by", "by_role",
+                  "sales_count", "count_tries", "disputed", "classes", "resolution"]
+        read_only_fields = ["accepted_at", "sales_count", "count_tries", "disputed", "resolution"]
 
     def to_representation(self, issue):
         data = super().to_representation(issue)

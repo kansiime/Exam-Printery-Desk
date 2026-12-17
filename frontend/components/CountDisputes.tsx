@@ -6,6 +6,7 @@ import { fmt, when } from "@/lib/format";
 import { useData } from "@/lib/session";
 
 type DisputedReturn = { id: number; exam_name: string; sales_name: string; qty: number; sales_count: number | null; by: string; created_at: string };
+type DisputedIssue = { id: number; exam_name: string; sales_name: string; qty: number; sales_count: number | null; by: string; created_at: string };
 type Disputed = { id: number; exam: number; exam_name: string; qty: number; printed_qty: number | null; counted_by: string; created_at: string };
 
 /** Owner/manager: store counts that still didn't match the printer's after a recount. Nothing of that exam can be
@@ -14,17 +15,23 @@ export function CountDisputes({ onDone }: { onDone?: () => void }) {
   const list = useData<Disputed[] | { results: Disputed[] }>("receipts?disputed=1");
   const rets = useData<DisputedReturn[] | { results: DisputedReturn[] }>("returns?disputed=1");
   const rows = Array.isArray(list.data) ? list.data : list.data?.results ?? [];
+  const iss = useData<DisputedIssue[] | { results: DisputedIssue[] }>("issues?disputed=1");
   const retRows = Array.isArray(rets.data) ? rets.data : rets.data?.results ?? [];
-  if (!rows.length && !retRows.length) return null;
+  const issRows = Array.isArray(iss.data) ? iss.data : iss.data?.results ?? [];
+  if (!rows.length && !retRows.length && !issRows.length) return null;
   return (
     <section className="block">
-      <div className="sectiontitle"><h2>Counts to decide</h2><span className="tabcount">{rows.length + retRows.length}</span></div>
+      <div className="sectiontitle"><h2>Counts to decide</h2><span className="tabcount">{rows.length + retRows.length + issRows.length}</span></div>
       <p className="mini" style={{ margin: 0 }}>Two people counted the same copies twice and still got different numbers. Nothing moves until you decide the right number. If you are not sure, count them yourself first.</p>
       {rows.map((r) => <Dispute key={r.id} r={r} onDone={() => { list.reload(); onDone?.(); }} />)}
       {retRows.map((r) => <Decide key={"r" + r.id} path={`returns/${r.id}/resolve`} title={r.exam_name} kind="Return disputed"
         meta={`RETURNED ${when(r.created_at).toUpperCase()} BY ${r.sales_name.toUpperCase()}`}
         a={{ label: "Store keeper counted", short: "Store", qty: r.qty }} b={{ label: `${r.sales_name} counted`, short: r.sales_name, qty: r.sales_count }}
         onDone={() => { rets.reload(); onDone?.(); }} />)}
+      {issRows.map((r) => <Decide key={"i" + r.id} path={`issues/${r.id}/resolve`} title={r.exam_name} kind="Issue disputed"
+        meta={`GIVEN ${when(r.created_at).toUpperCase()}${r.by ? ` BY ${r.by.toUpperCase()}` : ""} TO ${r.sales_name.toUpperCase()}`}
+        a={{ label: "Issued", short: "Issued number", qty: r.qty }} b={{ label: `${r.sales_name} counted`, short: r.sales_name, qty: r.sales_count }}
+        onDone={() => { iss.reload(); onDone?.(); }} />)}
     </section>
   );
 }

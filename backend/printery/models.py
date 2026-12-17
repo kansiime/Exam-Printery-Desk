@@ -258,7 +258,7 @@ class School(Base):
 
 
 class Issue(Cancellable):
-    """Copies the store keeper hands to a sales person."""
+    """Copies handed to a sales person at the store (issued by the store keeper, the owner or a manager)."""
 
     exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="issues")
     sales = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="issues")
@@ -267,14 +267,16 @@ class Issue(Cancellable):
     serials = models.CharField(max_length=500, blank=True)
     # Blind count: the sales person counts what they were given without seeing the store's number.
     # Only a count that matches accepts the copies; a different count is held for the manager.
+    # A mismatch is counted again together; still different, it is disputed and the owner or a manager decides.
+    # The store keeper, the owner or a manager can issue; the sales person counts at the store as they collect.
     sales_count = models.PositiveIntegerField(null=True, blank=True, help_text="What the sales person counted (last try)")
     count_tries = models.PositiveSmallIntegerField(default=0)
     accepted_at = models.DateTimeField(null=True, blank=True)
+    disputed = models.BooleanField(default=False)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(USER, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    resolution = models.CharField(max_length=300, blank=True)
     history = HistoricalRecords()
-
-    @property
-    def disputed(self):
-        return not self.accepted_at and self.sales_count is not None and self.sales_count != self.qty
 
 
 class Return(Cancellable):

@@ -243,9 +243,9 @@ def test_sales_person_counts_blind_before_copies_are_theirs(api, team, django_ca
     assert r.status_code == 400 and "doesn't match" in r.data["counted"] and "20" not in r.data["counted"]
     from printery.models import Notification
     warn = Notification.objects.get(recipient=team["store"], title__contains="count doesn't match")
-    assert "issued 20" in warn.body and "counted 19" in warn.body
+    assert "20 copies were issued" in warn.body and "counted 19" in warn.body
     assert Notification.objects.filter(recipient=team["owner"], title__contains="count doesn't match").exists()
-    assert any("counted 19" in f for f in findings(api))
+    assert not any("counted 19" in f for f in findings(api))  # count again first; only a second mismatch is disputed
     assert api["sales"].get("/api/summary/field/").data["holding_by_exam"] == []  # not theirs yet
     r = api["sales"].post(f"/api/issues/{issue['id']}/accept/", {"counted": 20}, format="json")
     assert r.status_code == 200 and r.data["qty"] == 20 and r.data["accepted_at"]
