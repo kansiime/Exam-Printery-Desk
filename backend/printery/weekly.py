@@ -59,7 +59,7 @@ def build(user, start, end):
     with use_branch(ALL if kind == "admin" else user.branch_id):
         if kind == "sales":
             from .sales_report import sales_report, workbook
-            r = sales_report(user, start, end)
+            r = sales_report(user, start, end, blind=True)
             heading = f"Sales report: {r['name']}"
         elif kind == "store":
             from .store_report import store_report, workbook

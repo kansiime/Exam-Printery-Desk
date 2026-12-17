@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
+from .moves import issue_status, return_status
 from .models import LEVELS, Exam, ExamSeries, Issue, Level, PrintRun, Return, StoreReceipt, Visit
 from .permissions import OWNER, roles
 
@@ -68,17 +69,21 @@ def sheet_for(exams, title, subtitle=""):
         e = by_id[r.exam_id]
         put("counted", e, r.qty, r.classes)
         step(r.created_at, _who(r), "Counted in store", r.qty, e, r.classes)
-    for x in Issue.objects.filter(exam_id__in=ids).select_related("created_by", "sales"):
+    for x in Issue.objects.filter(exam_id__in=ids).select_related("created_by", "sales", "handed_by"):
         e = by_id[x.exam_id]
         put("issued", e, x.qty, x.classes)
         sellers[x.sales.display_name]["issued"] += x.qty
-        step(x.created_at, _who(x), f"Issued to {x.sales.display_name}", x.qty, e, x.classes,
-             "accepted" if x.accepted_at else "waiting for their count")
-    for x in Return.objects.filter(exam_id__in=ids, accepted_at__isnull=False).select_related("created_by", "sales"):
+        step(x.created_at, _who(x), f"Issued to {x.sales.display_name}", x.qty, e, x.classes, issue_status(x))
+        if x.handed_at and x.handed_by_id and x.handed_by_id != x.created_by_id:
+            step(x.handed_at, x.handed_by.display_name, f"Handed over to {x.sales.display_name}", x.qty, e, x.classes)
+    for x in Return.objects.filter(exam_id__in=ids).select_related("created_by", "sales", "counted_by"):
         e = by_id[x.exam_id]
-        put("returned", e, x.qty, x.classes)
-        sellers[x.sales.display_name]["returned"] += x.qty
-        step(x.created_at, _who(x), f"Returned by {x.sales.display_name}", x.qty, e, x.classes)
+        if x.accepted_at:  # only returns both counts agreed on (or the owner decided) are back in stock
+            put("returned", e, x.qty, x.classes)
+            sellers[x.sales.display_name]["returned"] += x.qty
+        started = "Handed back by" if x.created_by_id == x.sales_id else "Returned by"
+        step(x.created_at, x.counted_by.display_name if x.counted_by else _who(x), f"{started} {x.sales.display_name}",
+             x.qty if (x.counted_at or x.accepted_at) else x.sales_count, e, x.classes, return_status(x))
     for v in Visit.objects.filter(exam_id__in=ids).select_related("sales", "school").prefetch_related("payments"):
         e = by_id[v.exam_id]
         # A rejected discount means the set price applies (as on the school's account).

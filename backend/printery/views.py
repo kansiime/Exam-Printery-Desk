@@ -521,7 +521,7 @@ class ReturnViewSet(CreateListViewSet):
 
     def perform_create(self, serializer):
         now = timezone.now()
-        x = serializer.save(created_by=self.request.user, handed_at=now, counted_at=now)
+        x = serializer.save(created_by=self.request.user, handed_at=now, counted_at=now, counted_by=self.request.user)
         # No number: the sales person counts what they handed back themselves.
         N.tell([x.sales], f"{self.request.user.display_name} took back copies of {x.exam.name} from you",
                "Enter how many copies you handed back. Count them yourself.", "/field", Notification.Level.ACTION)
@@ -606,6 +606,7 @@ class ReturnViewSet(CreateListViewSet):
         except serializers.ValidationError as e:
             return Response(e.detail, status=400)
         x.count_tries += 1
+        x.counted_by = request.user
         name, exam, sales = request.user.display_name, x.exam.name, x.sales.display_name
         if qty == x.sales_count:
             x.qty, x.classes, x.serials, x.counted_at, x.accepted_at = qty, classes, serials, timezone.now(), timezone.now()
@@ -613,7 +614,7 @@ class ReturnViewSet(CreateListViewSet):
             N.tell([x.sales], f"{name} confirmed the return of {exam}", f"Counts match: {qty:,} copies are back in the store.", "/field")
             return Response(S.ReturnSerializer(x, context={"request": request}).data)
         if x.count_tries < self.TRIES:
-            x.save(update_fields=["count_tries"])
+            x.save(update_fields=["count_tries", "counted_by"])
             N.tell([x.sales] + N.people(OWNER), f"Return counts don't match: {exam}",
                    f"{sales} handed back {x.sales_count:,}; the store counted {qty:,}. Count the copies again together.", "/field",
                    Notification.Level.ACTION)

@@ -15,6 +15,7 @@ from accounts.models import User
 from .models import LEVELS, DayClose, Method
 from .notify import OWNER, SALES
 from .permissions import is_boss, roles
+from .moves import PROBLEM_HEAD, count_problems, issue_status, problem_rows, return_status, started_by
 from .services import Ledger
 
 
@@ -45,7 +46,9 @@ def label(start, end):
     return f"{start:%d %b %Y} to {end:%d %b %Y}" if start and end else f"From {start:%d %b %Y}" if start else f"Up to {end:%d %b %Y}"
 
 
-def sales_report(user, start, end, L=None):
+def sales_report(user, start, end, L=None, blind=False):
+    """blind=True for the sales person's own copy: copies waiting for their count, and the store's count of returns
+    not yet agreed, are not shown as numbers."""
     L = L or Ledger()
     today = timezone.localdate()
     within = lambda d: (start is None or d >= start) and (end is None or d <= end)  # noqa: E731
@@ -59,7 +62,9 @@ def sales_report(user, start, end, L=None):
     received = sorted((x for x in L.issues if x.sales_id == user.id and x.accepted_at and within(day(x.accepted_at))), key=lambda x: x.accepted_at)
     returned = sorted((x for x in L.returns if x.sales_id == user.id and within(day(x.created_at))), key=lambda x: x.created_at)
     handed = sorted((c for c in L.cash if c.sales_id == user.id and within(day(c.created_at))), key=lambda c: c.created_at)
-    waiting = [x for x in L.issues if x.sales_id == user.id and not x.accepted_at]
+    waiting = sorted((x for x in L.issues if x.sales_id == user.id and not x.accepted_at), key=lambda x: x.created_at)
+    returns_waiting = sorted((x for x in L.pending_returns if x.sales_id == user.id), key=lambda x: x.created_at)
+    problems = count_problems(L, start, end, user)
 
     by_exam = {}
     for v in sold:
@@ -110,6 +115,7 @@ def sales_report(user, start, end, L=None):
             "collected": collected, "handed_to_store": sum(c.amount for c in handed),
             "commission_percent": float(rate), "commission": int(rate * collected / 100),
             "holding_now": st["holding"], "cash_held_now": st["cash_held"], "waiting_count": len(waiting),
+            "returns_waiting": len(returns_waiting), "problems": len(problems), "decided": sum(1 for p in problems if p["decided"]),
             "owed_by_schools_now": sum(r["owes"] for r in owing.values()), "overdue_now": sum(r["overdue"] for r in owing.values()),
         },
         "by_exam": [{k: v for k, v in r.items() if k != "order"} for r in sorted(by_exam.values(), key=lambda r: r["order"])],
@@ -121,9 +127,19 @@ def sales_report(user, start, end, L=None):
                       "exam": exam_name(visit_by_id[p.visit_id].exam_id) if p.visit_id in visit_by_id else "", "amount": p.amount,
                       "method": p.get_method_display(), "ref": p.momo_id} for p in later],
         "stock": sorted([{"date": day(x.accepted_at), "exam": exam_name(x.exam_id), "received": x.qty, "returned": 0, "serials": x.serials or "",
-                          "store": L.name(x.created_by_id)} for x in received]
-                        + [{"date": day(x.created_at), "exam": exam_name(x.exam_id), "received": 0, "returned": x.qty, "serials": x.serials or "",
-                            "store": L.name(x.created_by_id)} for x in returned], key=lambda r: r["date"]),
+                          "store": started_by(x, L) + (f", handed over by {L.name(x.handed_by_id)}" if x.handed_by_id and x.handed_by_id != x.created_by_id else ""),
+                          "how": issue_status(x)} for x in received]
+                        + [{"date": day(x.accepted_at or x.created_at), "exam": exam_name(x.exam_id), "received": 0, "returned": x.qty,
+                            "serials": x.serials or "", "store": L.name(x.counted_by_id or x.created_by_id),
+                            "how": ("You handed back. " if x.created_by_id == user.id else "Store recorded. ") + return_status(x)}
+                           for x in returned], key=lambda r: r["date"]),
+        "waiting": [{"date": day(x.created_at), "what": "Copies given to you", "exam": exam_name(x.exam_id), "by": started_by(x, L),
+                     "yours": x.sales_count if x.count_tries else None, "theirs": None if blind else x.qty,
+                     "status": issue_status(x, blind=blind)} for x in waiting]
+                   + [{"date": day(x.created_at), "what": "Copies you handed back", "exam": exam_name(x.exam_id), "by": started_by(x, L),
+                       "yours": x.sales_count, "theirs": None if (blind or not x.counted_at) else x.qty,
+                       "status": return_status(x, blind_sales=blind)} for x in returns_waiting],
+        "problems": problem_rows(problems, hide="sales" if blind else None),
         "cash": [{"date": day(c.created_at), "amount": c.amount, "store": L.name(c.created_by_id)} for c in handed],
         "owing": sorted(owing.values(), key=lambda r: -r["owes"]),
         "closes": [{"date": c.date, "copies_gap": sum(abs(x) for x in c.copy_gaps.values()), "cash_gap": c.cash_gap,
@@ -144,6 +160,8 @@ def workbook(r):
         ["Money collected in total (UGX)", s["collected"]], ["Cash handed to the store (UGX)", s["handed_to_store"]],
         [f"Commission at {s['commission_percent']:g}% of money collected (UGX)", s["commission"]],
         ["Copies with you now", s["holding_now"]], ["Cash with you now (UGX)", s["cash_held_now"]],
+        ["Copies given to you, waiting for your count (lots)", s["waiting_count"]], ["Returns waiting for a count (lots)", s["returns_waiting"]],
+        ["Counts that went to the owner", s["problems"]], ["Of which the owner has decided", s["decided"]],
         ["Schools owe on your sales now (UGX)", s["owed_by_schools_now"]], ["Of which overdue (UGX)", s["overdue_now"]],
     ], note=f"Sales report for {r['name']}: {r['period']}")
     b.sheet("By exam and class", ["Exam and class", "Schools", "Copies sold", "Value (UGX)", "Paid at sale (UGX)", "Still owed (UGX)"],
@@ -155,8 +173,14 @@ def workbook(r):
               x["owes_now"], x["due"] or ""] for x in r["sales"]], total=True)
     b.sheet("Debt payments collected", ["Date", "School", "Exam", "Amount (UGX)", "How", "Reference"],
             [[x["date"], x["school"], x["exam"], x["amount"], x["method"], x["ref"]] for x in r["payments"]], total=True)
-    b.sheet("Copies in and out", ["Date", "Exam", "Received", "Returned", "Serials", "Store keeper"],
-            [[x["date"], x["exam"], x["received"], x["returned"], x["serials"], x["store"]] for x in r["stock"]], total=True)
+    b.sheet("Copies in and out", ["Date", "Exam", "Received", "Returned", "Serials", "Given by / counted by", "How it was settled"],
+            [[x["date"], x["exam"], x["received"], x["returned"], x["serials"], x["store"], x["how"]] for x in r["stock"]], total=True,
+            note="Only copies both sides agreed on (or the owner decided).")
+    b.sheet("Waiting to be settled", ["Date", "What", "Exam", "Started by", "Your count", "Other count", "Status"],
+            [[x["date"], x["what"], x["exam"], x["by"], "" if x["yours"] is None else x["yours"], "" if x["theirs"] is None else x["theirs"],
+              x["status"]] for x in r["waiting"]], note="Today, whatever the period.")
+    b.sheet("Count problems", PROBLEM_HEAD, r["problems"],
+            note="Counts that still didn't match after counting again, and what the owner or a manager decided.")
     b.sheet("Cash handed in", ["Date", "Amount (UGX)", "Received by"], [[x["date"], x["amount"], x["store"]] for x in r["cash"]], total=True)
     b.sheet("Schools that owe", ["School", "Phone", "Owes (UGX)", "Overdue (UGX)", "Oldest sale (days)", "Earliest pay-by date"],
             [[x["school"], x["phone"], x["owes"], x["overdue"], x["oldest_days"], x["due"] or ""] for x in r["owing"]], total=True,
@@ -179,7 +203,7 @@ def sales_report_file(request):
     else:
         user = request.user
     start, end = period(request)
-    r = sales_report(user, start, end)
+    r = sales_report(user, start, end, blind=not is_boss(request))
     wb = workbook(r)
     name = "".join(ch if ch.isalnum() else "-" for ch in r["name"]).strip("-")
     filename = f"sales-report-{name}-" + (f"{start or 'start'}-to-{end or timezone.localdate()}" if start or end else "all-time")

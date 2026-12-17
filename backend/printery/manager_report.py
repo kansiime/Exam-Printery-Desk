@@ -21,6 +21,7 @@ from .branching import ALL, scope, use_branch
 from .models import CANCELLABLE, CopyRequest, CorrectionRequest, DebtNote, ExamSeries, Expense, OwnerHandover, SchoolCheck, StockCount, Visit
 from .notify import OWNER
 from .permissions import is_admin, roles
+from .moves import PROBLEM_HEAD, count_problems, handed_text, issue_status, problem_rows
 from .printer_report import printer_report
 from .reports import build_report
 from .sales_report import label, period, sales_report
@@ -77,13 +78,17 @@ def manager_report(user, start, end):
         staff.append({"name": u.display_name, "role": "Sales person",
                       "did": f"Sold {s['copies_sold']:,} copies worth {s['value']:,}, collected {s['collected']:,}",
                       "holds": f"{s['holding_now']:,} copies, cash {s['cash_held_now']:,}",
-                      "watch": f"Schools owe {s['owed_by_schools_now']:,}" + (f" ({s['overdue_now']:,} overdue)" if s["overdue_now"] else "")})
+                      "watch": "; ".join(x for x in (
+                          f"Schools owe {s['owed_by_schools_now']:,}" + (f" ({s['overdue_now']:,} overdue)" if s["overdue_now"] else ""),
+                          f"{s['waiting_count']} lots not yet counted" if s["waiting_count"] else "",
+                          f"{s['problems'] - s['decided']} counts waiting for you" if s["problems"] - s["decided"] else "") if x)})
     for u in L.staff(User.Role.STORE):
         s = store_report(u, start, end, L)["summary"]
         staff.append({"name": u.display_name, "role": "Store keeper",
                       "did": f"Counted {s['counted']:,}, issued {s['issued']:,}, took back {s['returned']:,} copies; cash in {s['cash_received']:,}",
                       "holds": f"Cash {s['cash_held_now']:,}",
-                      "watch": "; ".join(x for x in (f"{s['not_matching']} issue counts didn't match" if s["not_matching"] else "",
+                      "watch": "; ".join(x for x in (f"{s['problems_open']} counts waiting for you" if s["problems_open"] else "",
+                                                     f"{s['returns_waiting']} returns not yet agreed" if s["returns_waiting"] else "",
                                                      f"{s['cash_unconfirmed']:,} handed, not confirmed" if s["cash_unconfirmed"] else "") if x)})
     for u in L.staff(User.Role.PRINTER):
         s = printer_report(u, start, end, L)["summary"]
@@ -95,6 +100,11 @@ def manager_report(user, start, end):
                                                      f"{s['unfinished']} jobs not finished" if s["unfinished"] else "") if x)})
 
     problems = [{"level": "Serious" if f["level"] == "bad" else "Check", "text": f["text"]} for f in audit(L)["findings"]]
+    count_rows = count_problems(L, start, end)
+    i_decided = [*(("Store count vs printer", r) for r in L.receipts if r.resolved_by_id == user.id and in_period(r.resolved_at)),
+                 *(("Copies issued", x) for x in L.issues if x.resolved_by_id == user.id and in_period(x.resolved_at)),
+                 *(("Copies returned", x) for x in list(L.returns) + list(L.pending_returns) if x.resolved_by_id == user.id and in_period(x.resolved_at))]
+    gave = sorted((x for x in L.issues if x.created_by_id == user.id and in_period(x.created_at)), key=lambda x: x.created_at)
 
     branches = []
     if scope() == ALL:
@@ -157,6 +167,7 @@ def manager_report(user, start, end):
         "sales_people": r["sales"], "exams": r["exams"], "top_schools": r["top_schools"], "slow_payers": r["slow_payers"],
         "costs": r["expenses_by_category"],
         "staff": staff, "problems": problems, "branches": branches,
+        "count_problems": problem_rows(count_rows), "count_open": sum(1 for p in count_rows if not p["decided"]), "count_total": len(count_rows),
         "mine": {
             "ordered": [{"date": day(e.created_at), "exam": e.name, "copies": e.ordered_qty, "price": e.price} for e in ordered],
             "paper": [{"date": day(p.created_at), "reams": p.reams, "sheets": p.sheets} for p in paper],
@@ -180,6 +191,12 @@ def manager_report(user, start, end):
                        "promise": f"{n.promised_amount:,} by {n.promised_date:%d %b %Y}" if n.promised_amount and n.promised_date else ""}
                       for n in notes],
             "closes": closes,
+            "decided": [{"date": day(x.resolved_at), "what": what, "exam": L.exams[x.exam_id].name if x.exam_id in L.exams else "Exam",
+                         "who": (L.name(x.sales_id) if hasattr(x, "sales_id") else L.name(x.created_by_id)), "decision": x.resolution}
+                        for what, x in sorted(i_decided, key=lambda t: t[1].resolved_at)],
+            "gave": [{"date": day(x.created_at), "exam": L.exams[x.exam_id].name if x.exam_id in L.exams else "Exam", "to": L.name(x.sales_id),
+                      "copies": x.qty, "handed": handed_text(x, L),
+                      "status": issue_status(x)} for x in gave],
             "requests": [{"date": day(q.decided_at), "by": q.created_by.display_name if q.created_by else "", "exam": class_name(q.exam),
                           "asked": q.qty, "approved": q.approved_qty or 0, "decision": q.get_status_display(), "note": q.decision_note,
                           "schools": q.schools} for q in sorted(decided, key=lambda q: q.decided_at)],
@@ -204,6 +221,7 @@ def workbook(r):
         ["Cash handed to the manager, not confirmed yet (UGX)", now["waiting_confirmation"]],
         ["Discounts waiting for a decision", now["discounts_waiting"]], ["Mistakes reported, not dealt with", now["mistakes_reported"]],
         ["Problems the checks find", len(r["problems"])],
+        ["Counts that went to the owner in this period", r["count_total"]], ["Of which still waiting for a decision", r["count_open"]],
         ["WHAT YOU DID", ""],
         ["Exams ordered", len(m["ordered"])], ["Copies ordered", sum(x["copies"] for x in m["ordered"])],
         ["Paper given (reams)", sum(x["reams"] for x in m["paper"])],
@@ -214,6 +232,8 @@ def workbook(r):
         ["Records you cancelled", len(m["cancelled"])], ["Reported mistakes you dismissed", len(m["dismissed"])],
         ["Debt payments you recorded (UGX)", sum(x["amount"] for x in m["payments"])], ["Debt notes you wrote", len(m["notes"])],
         ["Term exams you closed or started closing", len(m["closes"])],
+        ["Counts you decided", len(m["decided"])],
+        ["Copies you gave to sales people", sum(x["copies"] for x in m["gave"])],
         ["Requests for more copies you decided", len(m["requests"])],
         ["Copies you approved from requests", sum(x["approved"] for x in m["requests"])],
     ], note=f"Manager's report for {r['name']} ({r['branch']}): {r['period']}")
@@ -226,6 +246,8 @@ def workbook(r):
             [[x["name"], x["role"], x["did"], x["holds"], x["watch"]] for x in r["staff"]])
     b.sheet("Problems found", ["How serious", "Problem"], [[x["level"], x["text"]] for x in r["problems"]],
             note="What the system's checks find today. Each one should be explained or fixed.")
+    b.sheet("Count problems", PROBLEM_HEAD, r["count_problems"],
+            note="Counts in the branch that still didn't match after counting again (store vs printer, copies issued, copies returned).")
     b.sheet("Sales people", ["Sales person", "Schools", "Copies sold", "Value (UGX)", "Collected (UGX)", "Commission (UGX)",
                              "Schools owe now (UGX)", "Overdue (UGX)"],
             [[x["name"], x["schools"], x["sold"], x["value"], x["collected"], x["commission"], x["open_debt"], x["overdue_debt"]]
@@ -258,6 +280,10 @@ def workbook(r):
     b.sheet("Copy requests you decided", ["Date", "Asked by", "Exam and class", "For schools", "Asked", "Approved", "Decision", "Your note"],
             [[x["date"], x["by"], x["exam"], x["schools"], x["asked"], x["approved"], x["decision"], x["note"]] for x in m["requests"]],
             total=True)
+    b.sheet("Copies you gave", ["Date", "Exam", "To", "Copies", "Handed over", "Status"],
+            [[x["date"], x["exam"], x["to"], x["copies"], x["handed"], x["status"]] for x in m["gave"]], total=True)
+    b.sheet("Counts you decided", ["Date", "What", "Exam", "Who", "Your decision"],
+            [[x["date"], x["what"], x["exam"], x["who"], x["decision"]] for x in m["decided"]])
     b.sheet("Term exams you closed", ["Date", "Exam", "What you did"], [[x["date"], x["exam"], x["action"]] for x in m["closes"]])
     return b.wb
 

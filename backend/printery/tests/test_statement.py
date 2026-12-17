@@ -106,7 +106,10 @@ def test_store_keeper_gets_a_pdf_of_their_work(api, team):
     s = r["summary"]
     assert (s["counted"], s["issued"], s["accepted"], s["waiting"], s["not_matching"], s["returned"]) == (98, 50, 40, 10, 1, 5)
     assert (s["cash_received"], s["cash_handed"], s["cash_unconfirmed"], s["cash_held_now"]) == (20000, 15000, 15000, 5000)
-    assert r["by_person"][0]["name"] == "Musa" and r["issues"][-1]["status"].startswith("Their count: 9")
+    assert r["by_person"][0]["name"] == "Musa" and r["issues"][-1]["status"].startswith("Disputed: issued 10, counted 9")
+    assert len(r["problems"]) == 1 and r["summary"]["problems_open"] == 1
+    blind = store_report(team["store"], None, None, blind=True)
+    assert "counted 9" not in blind["issues"][-1]["status"] and "counted 9" not in blind["problems"][0][4] and "Issued 10" in blind["problems"][0][4]  # the store's own copy stays blind
 
     res = api["store"].get("/api/store-report/?period=all")
     assert res.status_code == 200 and res.content[:4] == b"%PDF" and "store-report-Sam-all-time.pdf" in res["Content-Disposition"]
