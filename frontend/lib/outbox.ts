@@ -30,16 +30,17 @@ export const listPending = () => tx<Pending[]>("readonly", (s) => s.getAll() as 
 const put = (p: Pending) => tx("readwrite", (s) => s.put(p));
 const remove = (id: string) => tx("readwrite", (s) => s.delete(id));
 
-async function send(p: Pending): Promise<number | undefined> {
-  const saved = await api<{ id?: number }>(p.path ?? "visits", { form: toForm({ ...p.values, client_id: p.client_id, note_photo: p.photo }) });
-  return saved?.id;
+async function send(p: Pending): Promise<{ id?: number; note_no?: string } | undefined> {
+  const saved = await api<{ id?: number; note_no?: string }>(p.path ?? "visits", { form: toForm({ ...p.values, client_id: p.client_id, note_photo: p.photo }) });
+  return saved ?? undefined;
 }
 
 /** Try to send now; if there is no network, keep it for later. Returns "sent" or "queued". */
-export async function submitVisit(values: Record<string, unknown>, photo: Blob | null, path?: string): Promise<{ how: "sent" | "queued"; id?: number }> {
+export async function submitVisit(values: Record<string, unknown>, photo: Blob | null, path?: string): Promise<{ how: "sent" | "queued"; id?: number; note?: string }> {
   const p: Pending = { client_id: crypto.randomUUID(), values, photo, savedAt: new Date().toISOString(), path };
   try {
-    return { how: "sent", id: await send(p) };
+    const saved = await send(p);
+    return { how: "sent", id: saved?.id, note: saved?.note_no };
   } catch (e) {
     if (e instanceof OfflineError) {
       await put(p);

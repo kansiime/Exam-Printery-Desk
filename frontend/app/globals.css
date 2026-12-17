@@ -927,3 +927,5 @@ table.printtable tr.subrow .jobmore { padding: 4px 0; }
 table.printtable tr.subrow input { width: 100%; max-width: 280px; text-align: left; }
 table.printtable .acts-sm { margin-top: 8px; }
 table.printtable .acts-sm .linkish { margin-right: 12px; }
+.autonote { display: grid; gap: 4px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.autonote b { letter-spacing: .04em; color: var(--muted); }

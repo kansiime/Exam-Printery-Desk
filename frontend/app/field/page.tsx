@@ -63,7 +63,7 @@ function FieldScreen() {
       <CloseMyDay onDone={reload} />
 
       {s && !s.holding_by_exam.length ? <EmptyCard icon="box">You hold no copies right now. Ask the store keeper to issue some, then count and accept them on the My copies page to start recording school visits.</EmptyCard> :
-      <VisitForm holding={s?.holding_by_exam ?? []} schools={schools.data ?? []} recent={(visits.data ?? []).map((v) => v.school_name)} onSaved={(how, id, many) => { toast(how === "sent" ? "Visit saved" : "No network. Visit saved on your phone and will send later. Send the receipt once it has gone."); if (id) setReceiptFor({ id, many: !!many }); reload(); refreshOutbox(); }} />}
+      <VisitForm holding={s?.holding_by_exam ?? []} schools={schools.data ?? []} recent={(visits.data ?? []).map((v) => v.school_name)} onSaved={(how, id, many, note) => { toast(how === "sent" ? `Visit saved. Delivery note ${note ?? ""}`.trim() : "No network. Visit saved on your phone; it gets its delivery note number when it sends."); if (id) setReceiptFor({ id, many: !!many }); reload(); refreshOutbox(); }} />}
       {/* Several classes: the invoice lists them all and what was paid; a sales receipt covers one class only. */}
       {receiptFor && (receiptFor.many
         ? <ReceiptDialog kind="invoice" id={receiptFor.id} both={false} onClose={() => setReceiptFor(null)} />
@@ -73,7 +73,7 @@ function FieldScreen() {
         <Feed empty="No visits recorded yet." items={(visits.data ?? []).slice(0, 15).map((v) => ({
           key: v.id, at: v.date,
           text: <><b>{v.school_name}</b> · {fmt(v.copies)} copies · paid {ugx(v.paid)}{v.debt > 0 && <> · <span style={{ color: "var(--bad)" }}>owes {ugx(v.debt)}</span></>}<br />
-            <span className="mini">{v.exam_name}{v.price_status === "pending" ? " · discount waiting for owner" : v.price_status === "rejected" ? " · discount rejected, set price applies" : ""}{v.confirmation === "confirmed" ? " · school confirmed by SMS" : v.confirmation === "disputed" ? " · school disputed by SMS" : ""}</span></>,
+            <span className="mini">{v.exam_name}{v.note_no ? ` · delivery note ${v.note_no}` : ""}{v.price_status === "pending" ? " · discount waiting for owner" : v.price_status === "rejected" ? " · discount rejected, set price applies" : ""}{v.confirmation === "confirmed" ? " · school confirmed by SMS" : v.confirmation === "disputed" ? " · school disputed by SMS" : ""}</span></>,
           act: <>{!v.note_photo && <AddSignedPhoto id={v.id} onDone={reload} />}<ReceiptButton kind="invoice" id={v.id} /><ReceiptButton kind="sale" id={v.id} /><CancelOrReport type="visit" id={v.id} onDone={reload} /></>,
         }))} />
       </section>
@@ -84,7 +84,7 @@ function FieldScreen() {
 type SellRow = { key: string; group: string; cls: string; avail: number; price: number; numbered: boolean; parts: (Part & { item: Holding })[] };
 
 /** One school visit, many classes: type the copies sold for each class, like the store's table. */
-function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; schools: School[]; recent: string[]; onSaved: (how: "sent" | "queued", id?: number, many?: boolean) => void }) {
+function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; schools: School[]; recent: string[]; onSaved: (how: "sent" | "queued", id?: number, many?: boolean, note?: string) => void }) {
   const { busy, run } = useAction();
   const [schoolId, setSchoolId] = useState("");
   const [qty, setQty] = useState<Record<string, string>>({});
@@ -128,7 +128,7 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
         const lines = picked.flatMap((r) => allocate(r.parts, n(r.key)).map((a, i) => ({ exam: a.id, copies: a.qty, serials: i === 0 ? serials[r.key] || "" : "" })));
         const values: Record<string, unknown> = {
           lines: JSON.stringify(lines), copies, date: f.get("date"), paid: paidNow, method, momo_id: f.get("momo_id"),
-          note_no: f.get("note_no"), due: f.get("due"), notes: f.get("notes"),
+          due: f.get("due"), notes: f.get("notes"),
         };
         if (schoolId === "__new") {
           Object.assign(values, { "new_school.name": f.get("ns_name"), "new_school.district": f.get("ns_district"), "new_school.contact": f.get("ns_contact"),
@@ -136,14 +136,16 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
         } else values.school = schoolId;
         let how: "sent" | "queued" = "sent";
         let savedId: number | undefined;
+        let note: string | undefined;
         const ok = await run(async () => {
           const pos = await where();
           if (pos) { values.latitude = pos.lat; values.longitude = pos.lng; }
           const r = await submitVisit(values, photo, "visits/batch");
           how = r.how;
           savedId = r.id;
+          note = r.note;
         });
-        if (ok) { setQty({}); setSerials({}); setPaid(""); setPhoto(null); setSchoolId(""); setNewName(""); setMethod("cash"); setFormKey((k) => k + 1); onSaved(how, savedId, lines.length > 1); }
+        if (ok) { setQty({}); setSerials({}); setPaid(""); setPhoto(null); setSchoolId(""); setNewName(""); setMethod("cash"); setFormKey((k) => k + 1); onSaved(how, savedId, lines.length > 1, note); }
       }}>
         <label style={{ maxWidth: 320 }}>Date<input name="date" type="date" required defaultValue={today()} /></label>
         <div className="field-label">School
@@ -207,8 +209,8 @@ function VisitForm({ holding, schools, recent, onSaved }: { holding: Holding[]; 
         </div>
         {method === "momo" && <label>Mobile money transaction ID<input name="momo_id" required placeholder="From the payment SMS" /></label>}
         <div className="grid2">
-          <label>Delivery note number (optional)<input name="note_no" placeholder="Leave empty if you have no delivery note book" />
-            <span className="mini">No book? Leave it empty: the app gives a number, and the invoice is the delivery note. Print or send it, and the school signs it.</span></label>
+          <div className="field-label">Delivery note
+            <div className="autonote"><b>DN-······</b><span className="mini">The app gives the number when you save. The invoice is the delivery note: print it or send it on WhatsApp, and the school signs it.</span></div></div>
           <PhotoInput id="note-photo" label="Photo of the signed delivery note or invoice (optional now)" value={photo} onChange={setPhoto} />
         </div>
         <label>Notes (optional)<textarea name="notes" placeholder="e.g. wants S.3 papers next term" /></label>
